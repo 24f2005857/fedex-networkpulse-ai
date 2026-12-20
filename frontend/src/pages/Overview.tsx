@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 
 import IncidentCard from "../components/IncidentCard";
-import Sidebar from "../components/Sidebar";
 import DashboardHeader from "../components/DashBoardHeader";
 import MetricCard from "../components/MetricCard";
 import HubCard from "../components/HubCard";
@@ -111,10 +110,7 @@ function Overview() {
   ];
 
   return (
-    <div className="app-layout">
-      <Sidebar />
-
-      <main className="main-content" id="overview">
+  <div className="overview-page" id="overview">
         <DashboardHeader
           loading={loading}
           error={error}
@@ -183,7 +179,6 @@ function Overview() {
             ))}
           </div>
         </section>
-      </main>
     </div>
   );
 }
