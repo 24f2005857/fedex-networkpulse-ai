@@ -15,13 +15,13 @@ import type { Page } from "../App";
 interface SidebarProps {
   currentPage: Page;
   onNavigate: (page: Page) => void;
+  disabled?: boolean;
 }
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, target: "overview" },
   { label: "Network Hubs", icon: Map, target: "network-hubs" },
-  { label: "Live Telemetry", icon: Activity, target: "telemetry" },
-  { label: "Incidents", icon: AlertTriangle, target: "incidents-page" },
+  { label: "Telemetry", icon: Activity, target: "telemetry" },  { label: "Incidents", icon: AlertTriangle, target: "incidents-page" },
   { label: "Investigations", icon: BrainCircuit, target: "investigations-page" },
   { label: "Event Timeline", icon: Clock3, target: "event-timeline" },
 ];
@@ -29,6 +29,7 @@ const navigation = [
 function Sidebar({
   currentPage,
   onNavigate,
+  disabled = false,
 }: SidebarProps) {
   const [active, setActive] = useState("Overview");
   const [pendingTarget, setPendingTarget] = useState("overview");
@@ -47,7 +48,9 @@ function Sidebar({
   }, [currentPage, pendingTarget]);
 
   function handleNavigation(label: string, target: string) {
-    setActive(label);
+  if (disabled) return;
+
+  setActive(label);
 
     if (label === "Incidents") {
       onNavigate("incidents");
@@ -110,6 +113,7 @@ function Sidebar({
               activeLabel === label ? "active" : ""
             }`}
             onClick={() => handleNavigation(label, target)}
+            disabled={disabled}
             aria-current={
               activeLabel === label ? "location" : undefined
             }
