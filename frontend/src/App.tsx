@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from "react";
+import { RefreshCw, AlertTriangle } from "lucide-react";
 import "./App.css";
 
 import Overview from "./pages/Overview";
@@ -20,32 +21,86 @@ export type Page =
 const LAST_INVESTIGATION_KEY =
   "networkpulse_last_investigation_id";
 
+const LAST_PAGE_KEY = "networkpulse_last_page";
+
+function readStorage(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
+function removeStorage(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
+function getInitialPage(): Page {
+  const savedPage = readStorage(LAST_PAGE_KEY);
+
+  if (
+    savedPage === "overview" ||
+    savedPage === "incidents" ||
+    savedPage === "investigations"
+  ) {
+    return savedPage;
+  }
+
+  return "overview";
+}
+
 function App() {
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] =
+    useState<Page>(getInitialPage);
 
   const [investigationReport, setInvestigationReport] =
     useState<InvestigationResponse | null>(null);
 
-  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestBusy, setRequestBusy] =
+    useState(false);
 
   const [restoringInvestigation, setRestoringInvestigation] =
     useState(true);
 
-  const requestLock = useRef(false);
+  const [restorationError, setRestorationError] =
+    useState("");
 
-  // Restore the last selected investigation after a page refresh.
+  const [refreshingReport, setRefreshingReport] =
+    useState(false);
+
+  const requestLock = useRef(false);
+  const refreshLock = useRef(false);
+  const reportVersion = useRef(0);
+
+  useEffect(() => {
+    writeStorage(LAST_PAGE_KEY, page);
+  }, [page]);
+
+  // Restore the last investigation.
   useEffect(() => {
     let cancelled = false;
 
+    const version = ++reportVersion.current;
+
     async function restoreInvestigation() {
       try {
-        const savedId = localStorage.getItem(
+        const savedId = readStorage(
           LAST_INVESTIGATION_KEY
         );
 
-        if (!savedId) {
-          return;
-        }
+        if (!savedId) return;
 
         const investigationId = Number(savedId);
 
@@ -53,9 +108,7 @@ function App() {
           !Number.isInteger(investigationId) ||
           investigationId <= 0
         ) {
-          localStorage.removeItem(
-            LAST_INVESTIGATION_KEY
-          );
+          removeStorage(LAST_INVESTIGATION_KEY);
           return;
         }
 
@@ -63,22 +116,35 @@ function App() {
           investigationId
         );
 
-        if (!cancelled) {
-          setInvestigationReport(report);
+        if (report.id !== investigationId) {
+          throw new Error(
+            "The returned report ID does not match."
+          );
         }
-      } catch (error) {
-        console.error(
-          "Could not restore the previous investigation:",
-          error
-        );
 
-        if (!cancelled) {
-          localStorage.removeItem(
-            LAST_INVESTIGATION_KEY
+        if (
+          !cancelled &&
+          version === reportVersion.current
+        ) {
+          setInvestigationReport(report);
+          setRestorationError("");
+        }
+      } catch (error: unknown) {
+        if (
+          !cancelled &&
+          version === reportVersion.current
+        ) {
+          setRestorationError(
+            error instanceof Error
+              ? error.message
+              : "Unable to restore investigation."
           );
         }
       } finally {
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          version === reportVersion.current
+        ) {
           setRestoringInvestigation(false);
         }
       }
@@ -91,28 +157,33 @@ function App() {
     };
   }, []);
 
-  // Update shared request lock.
   function handleBusyChange(busy: boolean) {
     requestLock.current = busy;
     setRequestBusy(busy);
   }
 
-  // Prevent navigation during active requests.
   function handleNavigate(nextPage: Page) {
-    if (requestLock.current) {
+    if (
+      requestLock.current ||
+      refreshLock.current
+    ) {
       return;
     }
 
     setPage(nextPage);
   }
 
-  // Store the report and its ID for future restoration.
   function handleViewInvestigation(
     report: InvestigationResponse
   ) {
-    setInvestigationReport(report);
+    // Invalidate older restoration requests.
+    reportVersion.current += 1;
 
-    localStorage.setItem(
+    setInvestigationReport(report);
+    setRestorationError("");
+    setRestoringInvestigation(false);
+
+    writeStorage(
       LAST_INVESTIGATION_KEY,
       String(report.id)
     );
@@ -120,17 +191,75 @@ function App() {
     setPage("investigations");
   }
 
+  async function handleRefreshInvestigation() {
+    if (
+      requestLock.current ||
+      refreshLock.current ||
+      restoringInvestigation
+    ) {
+      return;
+    }
+
+    const investigationId =
+      investigationReport?.id ??
+      Number(
+        readStorage(LAST_INVESTIGATION_KEY)
+      );
+
+    if (
+      !Number.isInteger(investigationId) ||
+      investigationId <= 0
+    ) {
+      setRestorationError(
+        "No saved investigation is available."
+      );
+      return;
+    }
+
+    refreshLock.current = true;
+    setRefreshingReport(true);
+    setRestorationError("");
+
+    const version = ++reportVersion.current;
+
+    try {
+      const report = await getInvestigation(
+        investigationId
+      );
+
+      if (report.id !== investigationId) {
+        throw new Error(
+          "The returned report ID does not match."
+        );
+      }
+
+      if (version === reportVersion.current) {
+        setInvestigationReport(report);
+      }
+    } catch (error: unknown) {
+      if (version === reportVersion.current) {
+        setRestorationError(
+          error instanceof Error
+            ? error.message
+            : "Unable to refresh investigation."
+        );
+      }
+    } finally {
+      refreshLock.current = false;
+      setRefreshingReport(false);
+    }
+  }
+
   return (
     <div className="app-layout">
       <Sidebar
         currentPage={page}
         onNavigate={handleNavigate}
-        disabled={requestBusy}
+        disabled={requestBusy || refreshingReport}
       />
 
       <main className="main-content">
-
-        {requestBusy && (
+        {(requestBusy || refreshingReport) && (
           <div
             className="global-request-notice"
             role="status"
@@ -154,24 +283,90 @@ function App() {
         )}
 
         {page === "investigations" && (
-          restoringInvestigation &&
-          !investigationReport ? (
-            <section className="investigations-page">
-              <div className="investigation-panel investigation-empty">
-                <h2>Restoring Investigation</h2>
-                <p>
-                  Retrieving your previous report from
-                  the backend...
-                </p>
-              </div>
-            </section>
-          ) : (
-            <Investigations
-              report={investigationReport}
-            />
-          )
-        )}
+          <>
+            {!restoringInvestigation &&
+              (investigationReport || restorationError) && (
+                <div className="report-refresh-toolbar">
+                  <span>
+                    {investigationReport
+                      ? `Investigation #${investigationReport.id}`
+                      : "Saved Investigation"}
+                  </span>
 
+                  <button
+                    type="button"
+                    className="incident-view-button"
+                    disabled={
+                      refreshingReport || requestBusy
+                    }
+                    onClick={handleRefreshInvestigation}
+                  >
+                    <RefreshCw
+                      size={16}
+                      className={
+                        refreshingReport
+                          ? "spinning"
+                          : ""
+                      }
+                    />
+
+                    {refreshingReport
+                      ? "Refreshing..."
+                      : "Refresh Report"}
+                  </button>
+                </div>
+              )}
+
+            {restorationError && (
+              <div
+                className="report-restoration-error"
+                role="alert"
+              >
+                <AlertTriangle size={20} />
+
+                <div>
+                  <strong>
+                    Unable to retrieve investigation
+                  </strong>
+
+                  <p>{restorationError}</p>
+
+                  <p>
+                    {investigationReport
+                      ? "Showing the previously loaded report. Retry using Refresh Report."
+                      : "Check the backend connection and retry, or run a new investigation."}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {restoringInvestigation &&
+            !investigationReport ? (
+              <section className="investigations-page">
+                <div
+                  className="investigation-panel investigation-empty"
+                  role="status"
+                >
+                  <RefreshCw
+                    size={32}
+                    className="spinning"
+                  />
+
+                  <h2>Restoring Investigation</h2>
+
+                  <p>
+                    Retrieving your previous report
+                    from the backend...
+                  </p>
+                </div>
+              </section>
+            ) : (
+              <Investigations
+                report={investigationReport}
+              />
+            )}
+          </>
+        )}
       </main>
     </div>
   );

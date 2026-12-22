@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import IncidentCard from "../components/IncidentCard";
+import AgentActivity from "../components/AgentActivity";
 
 import {
   getIncidents,
@@ -63,6 +64,8 @@ function Incidents({
 
   const [investigationError, setInvestigationError] =
     useState("");
+  const [lastInvestigationMode, setLastInvestigationMode] =
+  useState<InvestigationMode | null>(null);
 
   const requestPending = useRef(false);
   const mounted = useRef(false);
@@ -109,14 +112,17 @@ function Incidents({
     };
   }, [refreshKey]);
 
+  
   function refreshIncidents() {
     if (requestPending.current) return;
 
     setLoading(true);
     setError("");
     setInvestigationError("");
+    setLastInvestigationMode(null);
     setRefreshKey((previous) => previous + 1);
   }
+
 
   const selectedIncident =
     incidents.find(
@@ -124,22 +130,30 @@ function Incidents({
     ) ?? null;
 
   // Open incident details
+  
   function openIncident(incidentId: number) {
     if (requestPending.current) return;
 
     setSelectedId(incidentId);
     setInvestigationError("");
+    setLastInvestigationMode(null);
   }
 
+
   // Close incident details
+  
+  
   function closeIncident() {
     if (requestPending.current) return;
 
     setSelectedId(null);
     setInvestigationError("");
+    setLastInvestigationMode(null);
   }
 
+
   // Execute investigation
+  
   async function handleInvestigation(
     mode: InvestigationMode
   ) {
@@ -156,6 +170,7 @@ function Incidents({
     onBusyChange(true);
 
     setInvestigationMode(mode);
+    setLastInvestigationMode(mode);
     setInvestigationError("");
 
     try {
@@ -167,6 +182,12 @@ function Incidents({
       if (report.incident_id !== incidentId) {
         throw new Error(
           "The returned report belongs to a different incident."
+        );
+      }
+
+      if (report.method !== mode) {
+        throw new Error(
+          "The returned investigation method does not match the requested method."
         );
       }
 
@@ -436,7 +457,10 @@ function Incidents({
               onClick={() => handleInvestigation("standard")}
             >
               {investigationMode === "standard" ? (
-                <LoaderCircle size={18} />
+                <LoaderCircle
+                  size={18}
+                  className="spinning"
+                />
               ) : (
                 <Search size={18} />
               )}
@@ -453,7 +477,7 @@ function Incidents({
               onClick={() => handleInvestigation("ai")}
             >
               {investigationMode === "ai" ? (
-                <LoaderCircle size={18} />
+                <LoaderCircle size={18} className="spinning" />
               ) : (
                 <BrainCircuit size={18} />
               )}
@@ -467,11 +491,15 @@ function Incidents({
               AI investigation requires the Ollama service.
             </p>
 
-            {investigating && (
-              <p role="status">
-                Investigation in progress. Please wait...
-              </p>
-            )}
+            
+            {lastInvestigationMode &&
+              (investigating || investigationError) && (
+                <AgentActivity
+                  method={lastInvestigationMode}
+                  status={investigating ? "running" : "failed"}
+                />
+              )}
+
 
             {investigationError && (
               <div
