@@ -42,6 +42,8 @@ def serialize_investigation(
     return {
         "id": investigation.id,
         "incident_id": investigation.incident_id,
+        "telemetry_event_id": investigation.telemetry_event_id,
+        "method": investigation.method,
         "status": investigation.status,
         "diagnosis": investigation.diagnosis,
         "confidence": investigation.confidence,
@@ -68,7 +70,11 @@ def investigate_incident(
         )
 
     try:
-        investigation = run_investigation(db, incident)
+        investigation = run_investigation(
+            db,
+            incident,
+            method="standard",
+        )
     except ValueError as error:
         raise HTTPException(
             status_code=422,
@@ -95,31 +101,20 @@ def ai_investigate_incident(
         )
 
     try:
-        # Create or reuse the existing investigation.
-        investigation = run_investigation(db, incident)
+        investigation = run_investigation(
+            db,
+            incident,
+            method="ai",
+        )
 
-        # Retrieve the latest telemetry for this incident's hub.
-        latest_event = None
-
-        if incident.latest_event_id is not None:
-            latest_event = db.get(
-                TelemetryEvent,
-                incident.latest_event_id,
-            )
-
-        if latest_event is None:
-            latest_event = db.scalar(
-                select(TelemetryEvent)
-                .where(
-                    TelemetryEvent.hub_id == incident.hub_id
-                )
-                .order_by(TelemetryEvent.timestamp.desc())
-                .limit(1)
-            )
+        latest_event = db.get(
+            TelemetryEvent,
+            investigation.telemetry_event_id,
+        )
 
         if latest_event is None:
             raise ValueError(
-                "No telemetry events are available for this incident."
+                "The investigation's source telemetry event is unavailable."
             )
 
         telemetry = {
@@ -128,15 +123,12 @@ def ai_investigate_incident(
             "backlog": latest_event.backlog,
         }
 
-        # Execute the LangGraph and Ollama workflow.
         ai_result = run_ai_investigation(telemetry)
 
-        # Save the AI-generated diagnosis.
         investigation.diagnosis = ai_result["diagnosis"]
         investigation.confidence = ai_result["confidence"]
         investigation.status = "completed"
 
-        # Update existing hypothesis records.
         existing_hypotheses = db.scalars(
             select(Hypothesis).where(
                 Hypothesis.investigation_id == investigation.id

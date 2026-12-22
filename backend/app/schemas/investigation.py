@@ -29,6 +29,8 @@ class HypothesisResponse(BaseModel):
 class InvestigationResponse(BaseModel):
     id: int
     incident_id: int
+    telemetry_event_id: int | None
+    method: str
     status: str
     diagnosis: str
     confidence: float = Field(ge=0, le=1)

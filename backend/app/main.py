@@ -10,7 +10,12 @@ from app.api.routes import (
     investigations,
     simulation,
 )
-from app.database import Base, SessionLocal, engine
+from app.database import (
+    Base,
+    SessionLocal,
+    engine,
+    migrate_sqlite_schema,
+)
 from app.models import (
     Hub,
     TelemetryEvent,
@@ -25,6 +30,7 @@ from app.services.seed import seed_hubs
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    migrate_sqlite_schema()
 
     with SessionLocal() as db:
         seed_hubs(db)

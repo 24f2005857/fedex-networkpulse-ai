@@ -14,13 +14,7 @@ class InvestigationState(TypedDict, total=False):
     confidence: float
 
 
-def evidence_agent(
-    state: InvestigationState,
-) -> dict:
-    """
-    Extract structured evidence from supplied telemetry.
-    """
-
+def evidence_agent(state: InvestigationState) -> dict:
     telemetry = state["telemetry"]
 
     evidence = [
@@ -62,13 +56,7 @@ def evidence_agent(
     return {"evidence": evidence}
 
 
-def hypothesis_agent(
-    state: InvestigationState,
-) -> dict:
-    """
-    Evaluate candidate operational hypotheses.
-    """
-
+def hypothesis_agent(state: InvestigationState) -> dict:
     telemetry = state["telemetry"]
 
     scan_problem = telemetry["scan_success_rate"] < 90.0
@@ -128,27 +116,22 @@ def hypothesis_agent(
     return {"hypotheses": hypotheses}
 
 
-def diagnosis_agent(
-    state: InvestigationState,
-) -> dict:
-    """
-    Generate an explanation using the local Qwen model.
-    """
+def diagnosis_agent(state: InvestigationState) -> dict:
+    hypotheses = state["hypotheses"]
+
+    supported = [
+        item for item in hypotheses if item["supported"]
+    ]
+
+    primary = supported[0] if supported else None
+
+    # The deterministic ranking controls the primary diagnosis.
+    confidence = primary["confidence"] if primary else 0.20
 
     diagnosis = generate_diagnosis(
         evidence=state["evidence"],
-        hypotheses=state["hypotheses"],
-    )
-
-    supported = [
-        item for item in state["hypotheses"]
-        if item["supported"]
-    ]
-
-    confidence = (
-        supported[0]["confidence"]
-        if supported
-        else 0.20
+        hypotheses=hypotheses,
+        primary_hypothesis=primary,
     )
 
     return {
@@ -158,10 +141,6 @@ def diagnosis_agent(
 
 
 def build_investigation_graph():
-    """
-    Build and compile the NetworkPulse investigation workflow.
-    """
-
     workflow = StateGraph(InvestigationState)
 
     workflow.add_node("evidence_agent", evidence_agent)
@@ -179,13 +158,7 @@ def build_investigation_graph():
 investigation_graph = build_investigation_graph()
 
 
-def run_ai_investigation(
-    telemetry: dict,
-) -> dict:
-    """
-    Run the complete AI investigation workflow.
-    """
-
+def run_ai_investigation(telemetry: dict) -> dict:
     required_fields = {
         "scan_success_rate",
         "processing_rate",
