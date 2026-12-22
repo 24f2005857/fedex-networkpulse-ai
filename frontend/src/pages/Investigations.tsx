@@ -39,11 +39,7 @@ function formatConfidence(value: number) {
   return `${Math.round(value * 100)}%`;
 }
 
-function Investigations({
-  report,
-}: InvestigationsProps) {
-
-  // Empty state when no investigation has been selected
+function Investigations({ report }: InvestigationsProps) {
   if (!report) {
     return (
       <section
@@ -101,9 +97,6 @@ function Investigations({
       className="investigations-page"
       id="investigations-page"
     >
-
-      {/* Page Header */}
-
       <div className="investigation-page-header">
         <div>
           <h1>Investigation Reports</h1>
@@ -135,6 +128,20 @@ function Investigations({
 
           <p>
             Incident ID: #{investigation.incident_id}
+          </p>
+
+          <p>
+            Method:{" "}
+            {investigation.method === "ai"
+              ? "AI Investigation"
+              : "Standard Investigation"}
+          </p>
+
+          <p>
+            Source Telemetry Event:{" "}
+            {investigation.telemetry_event_id !== null
+              ? `Event #${investigation.telemetry_event_id}`
+              : "Not linked"}
           </p>
 
           <p>
@@ -446,9 +453,8 @@ function Investigations({
         <p className="diagnosis-disclaimer">
           This report is retrieved from the local synthetic
           backend. It is not connected to FedEx internal
-          systems. The API does not identify whether a
-          stored report was generated using the standard
-          or AI investigation method.
+          systems. The investigation method and source
+          telemetry event are recorded by the backend.
         </p>
       </section>
     </section>

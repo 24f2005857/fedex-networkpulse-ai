@@ -42,7 +42,6 @@ export interface SimulationResponse {
   message: string;
 }
 
-// Investigation evidence
 export interface EvidenceResponse {
   id: number;
   event_id: number | null;
@@ -52,7 +51,6 @@ export interface EvidenceResponse {
   created_at: string;
 }
 
-// Investigation hypothesis
 export interface HypothesisResponse {
   id: number;
   name: string;
@@ -62,10 +60,11 @@ export interface HypothesisResponse {
   rationale: string;
 }
 
-// Complete investigation report
 export interface InvestigationResponse {
   id: number;
   incident_id: number;
+  telemetry_event_id: number | null;
+  method: "standard" | "ai";
   status: string;
   diagnosis: string;
   confidence: number;
@@ -74,32 +73,25 @@ export interface InvestigationResponse {
   hypotheses: HypothesisResponse[];
 }
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
-// Common API request function
 async function apiRequest(
   path: string,
   options?: RequestInit
 ): Promise<unknown> {
-  const response = await fetch(
-    `${API_BASE_URL}${path}`,
-    options
-  );
+  const response = await fetch(`${API_BASE_URL}${path}`, options);
 
   if (!response.ok) {
-    let message =
-      `API request failed (${response.status}): ${path}`;
+    let message = `API request failed (${response.status}): ${path}`;
 
     try {
       const errorData = await response.json();
 
       if (typeof errorData?.detail === "string") {
-        message =
-          `Request failed (${response.status}): ${errorData.detail}`;
+        message = `Request failed (${response.status}): ${errorData.detail}`;
       }
     } catch {
-      // Keep the default error message
+      // Keep the default error message.
     }
 
     throw new Error(message);
@@ -108,7 +100,6 @@ async function apiRequest(
   return response.json();
 }
 
-// Fetch all hubs
 export async function getHubs(): Promise<Hub[]> {
   const data = await apiRequest("/api/hubs");
 
@@ -119,7 +110,6 @@ export async function getHubs(): Promise<Hub[]> {
   return data as Hub[];
 }
 
-// Fetch telemetry events
 export async function getEvents(): Promise<TelemetryEvent[]> {
   const data = await apiRequest("/api/events");
 
@@ -130,7 +120,6 @@ export async function getEvents(): Promise<TelemetryEvent[]> {
   return data as TelemetryEvent[];
 }
 
-// Fetch all incidents
 export async function getIncidents(): Promise<Incident[]> {
   const data = await apiRequest("/api/incidents");
 
@@ -141,13 +130,10 @@ export async function getIncidents(): Promise<Incident[]> {
   return data as Incident[];
 }
 
-// Fetch a specific incident
 export async function getIncident(
   incidentId: number
 ): Promise<Incident> {
-  const data = await apiRequest(
-    `/api/incidents/${incidentId}`
-  );
+  const data = await apiRequest(`/api/incidents/${incidentId}`);
 
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("Invalid incident response from server.");
@@ -156,7 +142,6 @@ export async function getIncident(
   return data as Incident;
 }
 
-// Execute a synthetic simulation
 export async function runSimulation(
   scenarioName: ScenarioName
 ): Promise<SimulationResponse> {
@@ -177,18 +162,11 @@ export async function runSimulation(
   return data as SimulationResponse;
 }
 
-// Validate investigation response structure
 function parseInvestigation(
   data: unknown
 ): InvestigationResponse {
-  if (
-    !data ||
-    typeof data !== "object" ||
-    Array.isArray(data)
-  ) {
-    throw new Error(
-      "Invalid investigation response from server."
-    );
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Invalid investigation response from server.");
   }
 
   const report = data as InvestigationResponse;
@@ -196,6 +174,9 @@ function parseInvestigation(
   if (
     typeof report.id !== "number" ||
     typeof report.incident_id !== "number" ||
+    (typeof report.telemetry_event_id !== "number" &&
+      report.telemetry_event_id !== null) ||
+    (report.method !== "standard" && report.method !== "ai") ||
     typeof report.status !== "string" ||
     typeof report.diagnosis !== "string" ||
     typeof report.created_at !== "string" ||
@@ -206,15 +187,12 @@ function parseInvestigation(
     !Array.isArray(report.evidence) ||
     !Array.isArray(report.hypotheses)
   ) {
-    throw new Error(
-      "Incomplete or invalid investigation report."
-    );
+    throw new Error("Incomplete or invalid investigation report.");
   }
 
   return report;
 }
 
-// Run standard investigation
 export async function runInvestigation(
   incidentId: number
 ): Promise<InvestigationResponse> {
@@ -228,7 +206,6 @@ export async function runInvestigation(
   return parseInvestigation(data);
 }
 
-// Run AI investigation
 export async function runAIInvestigation(
   incidentId: number
 ): Promise<InvestigationResponse> {
@@ -242,7 +219,6 @@ export async function runAIInvestigation(
   return parseInvestigation(data);
 }
 
-// Fetch an existing investigation report
 export async function getInvestigation(
   investigationId: number
 ): Promise<InvestigationResponse> {
