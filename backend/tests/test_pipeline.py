@@ -388,3 +388,75 @@ def test_investigation_persists_evidence_and_hypotheses():
         )
     finally:
         db.close()
+
+def test_ai_investigation_rolls_back_after_ollama_failure():
+    db = create_test_session()
+
+    try:
+        seed_test_hubs(db)
+        generate_telemetry(db, "scanning_failure")
+
+        incident = db.scalar(select(Incident))
+        assert incident is not None
+
+        # Create the AI investigation without committing it.
+        investigation = run_investigation(
+            db,
+            incident,
+            method="ai",
+            commit=False,
+        )
+
+        investigation_id = investigation.id
+
+        # Verify that the pending report and related records exist
+        # inside the current transaction.
+        assert db.get(Investigation, investigation_id) is not None
+
+        pending_evidence = db.scalar(
+            select(func.count(EvidenceRecord.id)).where(
+                EvidenceRecord.investigation_id == investigation_id
+            )
+        )
+
+        pending_hypotheses = db.scalar(
+            select(func.count(Hypothesis.id)).where(
+                Hypothesis.investigation_id == investigation_id
+            )
+        )
+
+        assert pending_evidence >= 3
+        assert pending_hypotheses == 3
+
+        # Simulate the failure handled by the API route.
+        try:
+            raise RuntimeError("Simulated Ollama connection failure.")
+        except RuntimeError:
+            db.rollback()
+
+        # Verify that the incomplete report and its related records
+        # were not persisted.
+        persisted_investigation = db.get(
+            Investigation,
+            investigation_id,
+        )
+
+        assert persisted_investigation is None
+
+        evidence_count = db.scalar(
+            select(func.count(EvidenceRecord.id)).where(
+                EvidenceRecord.investigation_id == investigation_id
+            )
+        )
+
+        hypothesis_count = db.scalar(
+            select(func.count(Hypothesis.id)).where(
+                Hypothesis.investigation_id == investigation_id
+            )
+        )
+
+        assert evidence_count == 0
+        assert hypothesis_count == 0
+
+    finally:
+        db.close()

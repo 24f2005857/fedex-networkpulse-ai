@@ -105,6 +105,7 @@ def ai_investigate_incident(
             db,
             incident,
             method="ai",
+            commit=False,
         )
 
         latest_event = db.get(

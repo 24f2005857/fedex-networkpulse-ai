@@ -15,6 +15,7 @@ def run_investigation(
     db: Session,
     incident: Incident,
     method: str = "standard",
+    commit: bool = True,
 ) -> Investigation:
     if method not in {"standard", "ai"}:
         raise ValueError("Investigation method must be standard or ai.")
@@ -94,7 +95,9 @@ def run_investigation(
             event_id=latest_event.id,
             evidence_type="processing_rate",
             description="Latest parcel processing throughput.",
-            observed_value=f"{latest_event.processing_rate:.2f} parcels/hour",
+            observed_value=(
+                f"{latest_event.processing_rate:.2f} parcels/hour"
+            ),
         ),
         EvidenceRecord(
             investigation_id=investigation.id,
@@ -125,7 +128,9 @@ def run_investigation(
                     "Average processing rate across previous "
                     "normal telemetry events."
                 ),
-                observed_value=f"{baseline_processing:.2f} parcels/hour",
+                observed_value=(
+                    f"{baseline_processing:.2f} parcels/hour"
+                ),
             ),
             EvidenceRecord(
                 investigation_id=investigation.id,
@@ -243,7 +248,11 @@ def run_investigation(
 
     investigation.status = "completed"
 
-    db.commit()
-    db.refresh(investigation)
+    if commit:
+        db.commit()
+        db.refresh(investigation)
+    else:
+        # Keep all changes inside the caller's transaction.
+        db.flush()
 
     return investigation
