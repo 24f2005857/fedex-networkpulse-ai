@@ -14,17 +14,11 @@ from app.models import (
 def run_investigation(
     db: Session,
     incident: Incident,
+    method: str = "standard",
+    commit: bool = True,
 ) -> Investigation:
-    # Return the existing investigation instead of creating duplicates.
-    existing_investigation = db.scalar(
-        select(Investigation)
-        .where(Investigation.incident_id == incident.id)
-        .order_by(Investigation.created_at.desc())
-        .limit(1)
-    )
-
-    if existing_investigation is not None:
-        return existing_investigation
+    if method not in {"standard", "ai"}:
+        raise ValueError("Investigation method must be standard or ai.")
 
     latest_event = None
 
@@ -78,8 +72,10 @@ def run_investigation(
 
     investigation = Investigation(
         incident_id=incident.id,
-        status="completed",
-        diagnosis="Investigation completed.",
+        telemetry_event_id=latest_event.id,
+        method=method,
+        status="running",
+        diagnosis="Investigation in progress.",
         confidence=0.0,
     )
 
@@ -141,8 +137,7 @@ def run_investigation(
                 event_id=None,
                 evidence_type="historical_backlog_baseline",
                 description=(
-                    "Average backlog across previous "
-                    "normal telemetry events."
+                    "Average backlog across previous normal telemetry events."
                 ),
                 observed_value=f"{baseline_backlog:.2f} parcels",
             ),
@@ -162,8 +157,9 @@ def run_investigation(
                 "a hardware, software or configuration problem."
             ),
             "confidence": (
-                0.91 if scan_problem and processing_problem else
-                0.65 if scan_problem else 0.20
+                0.91 if scan_problem and processing_problem
+                else 0.65 if scan_problem
+                else 0.20
             ),
             "supported": scan_problem,
             "rationale": (
@@ -179,8 +175,9 @@ def run_investigation(
                 "expected operational throughput."
             ),
             "confidence": (
-                0.88 if processing_problem and backlog_problem else
-                0.60 if processing_problem else 0.20
+                0.88 if processing_problem and backlog_problem
+                else 0.60 if processing_problem
+                else 0.20
             ),
             "supported": processing_problem,
             "rationale": (
@@ -196,8 +193,9 @@ def run_investigation(
                 "delays in hub operations."
             ),
             "confidence": (
-                0.86 if backlog_problem and processing_problem else
-                0.60 if backlog_problem else 0.20
+                0.86 if backlog_problem and processing_problem
+                else 0.60 if backlog_problem
+                else 0.20
             ),
             "supported": backlog_problem,
             "rationale": (
@@ -206,6 +204,11 @@ def run_investigation(
             ),
         },
     ]
+
+    hypotheses.sort(
+        key=lambda item: item["confidence"],
+        reverse=True,
+    )
 
     hypothesis_records = [
         Hypothesis(
@@ -224,15 +227,12 @@ def run_investigation(
     supported = [
         item for item in hypotheses if item["supported"]
     ]
-    supported.sort(
-        key=lambda item: item["confidence"],
-        reverse=True,
-    )
 
     if supported:
         primary = supported[0]
+
         investigation.diagnosis = (
-            f"Most likely contributing cause: {primary['name']}. "
+            f"Primary supported hypothesis: {primary['name']}. "
             f"{primary['rationale']} "
             "This is a telemetry-based hypothesis, not a confirmed "
             "physical root cause."
@@ -240,13 +240,19 @@ def run_investigation(
         investigation.confidence = primary["confidence"]
     else:
         investigation.diagnosis = (
-            "The available telemetry does not support any of the "
-            "configured root-cause hypotheses. Further investigation "
+            "INCONCLUSIVE: The available telemetry does not support "
+            "any configured root-cause hypothesis. Further evidence "
             "is required."
         )
         investigation.confidence = 0.20
 
-    db.commit()
-    db.refresh(investigation)
+    investigation.status = "completed"
+
+    if commit:
+        db.commit()
+        db.refresh(investigation)
+    else:
+        # Keep all changes inside the caller's transaction.
+        db.flush()
 
     return investigation

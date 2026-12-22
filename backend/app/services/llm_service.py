@@ -9,15 +9,31 @@ MODEL_NAME = "qwen2.5:1.5b"
 def generate_diagnosis(
     evidence: list[dict],
     hypotheses: list[dict],
+    primary_hypothesis: dict | None,
 ) -> str:
     """
     Generate an evidence-grounded logistics diagnosis using Ollama.
+
+    Deterministic hypothesis ranking remains authoritative.
+    The LLM explains the evidence but cannot change the
+    selected primary hypothesis or confidence scores.
     """
+
+    if primary_hypothesis is None:
+        primary_text = (
+            "No hypothesis is sufficiently supported. "
+            "The diagnosis must be INCONCLUSIVE."
+        )
+    else:
+        primary_text = (
+            f"{primary_hypothesis['name']} "
+            f"(confidence: {primary_hypothesis['confidence']:.2f})"
+        )
 
     prompt = f"""
 You are an AI logistics operations analyst.
 
-Analyze the following observed telemetry evidence and hypotheses.
+Analyze the supplied telemetry evidence and candidate hypotheses.
 
 OBSERVED EVIDENCE:
 {evidence}
@@ -25,14 +41,19 @@ OBSERVED EVIDENCE:
 CANDIDATE HYPOTHESES:
 {hypotheses}
 
-Instructions:
+AUTHORITATIVE PRIMARY HYPOTHESIS:
+{primary_text}
+
+RULES:
 1. Use only the supplied evidence.
-2. Do not invent equipment failures, events, or causes.
-3. Clearly distinguish observed facts from possible explanations.
-4. Identify the strongest supported hypothesis.
-5. Mention important contributing operational concerns.
-6. If evidence is insufficient, explicitly say so.
-7. Do not claim a physical root cause has been confirmed.
+2. Never invent equipment failures, events, or physical causes.
+3. The authoritative primary hypothesis is already selected.
+4. Never select a different primary hypothesis.
+5. Never change or invent confidence scores.
+6. Distinguish observed facts from possible explanations.
+7. Mention contributing operational concerns only when supported.
+8. If no hypothesis is supported, explicitly state INCONCLUSIVE.
+9. Never claim that a physical root cause has been confirmed.
 
 Return a concise professional diagnosis in 3 to 5 sentences.
 """
@@ -55,16 +76,27 @@ Return a concise professional diagnosis in 3 to 5 sentences.
         response.raise_for_status()
 
         result = response.json()
-        diagnosis = result.get("response", "").strip()
 
-        if not diagnosis:
+        if not isinstance(result, dict):
             raise RuntimeError(
-                "Ollama returned an empty diagnosis."
+                "Ollama returned an invalid response format."
             )
 
-        return diagnosis
+        diagnosis = result.get("response")
+
+        if not isinstance(diagnosis, str) or not diagnosis.strip():
+            raise RuntimeError(
+                "Ollama returned an empty or invalid diagnosis."
+            )
+
+        return diagnosis.strip()
 
     except httpx.HTTPError as error:
         raise RuntimeError(
             f"Unable to communicate with Ollama: {error}"
+        ) from error
+
+    except ValueError as error:
+        raise RuntimeError(
+            "Ollama returned invalid JSON."
         ) from error

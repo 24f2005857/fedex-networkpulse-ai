@@ -14,47 +14,36 @@ class InvestigationState(TypedDict, total=False):
     confidence: float
 
 
-def evidence_agent(
-    state: InvestigationState,
-) -> dict:
-    """
-    Extract structured evidence from supplied telemetry.
-    """
+def evidence_agent(state: InvestigationState) -> dict:
+    """Extract structured evidence from supplied telemetry."""
 
     telemetry = state["telemetry"]
 
     evidence = [
         {
-            "metric": "scan_success_rate",
-            "value": telemetry["scan_success_rate"],
-            "unit": "%",
-            "threshold": 90.0,
-            "status": (
-                "below_threshold"
-                if telemetry["scan_success_rate"] < 90.0
-                else "normal"
+            "name": "Scan Success Rate",
+            "observed_value": f"{telemetry['scan_success_rate']:.2f}%",
+            "description": (
+                "Observed parcel scanning success rate. "
+                "Warning threshold: 90%."
             ),
         },
         {
-            "metric": "processing_rate",
-            "value": telemetry["processing_rate"],
-            "unit": "parcels/hour",
-            "threshold": 800.0,
-            "status": (
-                "below_threshold"
-                if telemetry["processing_rate"] < 800.0
-                else "normal"
+            "name": "Processing Rate",
+            "observed_value": (
+                f"{telemetry['processing_rate']:.2f} parcels/hour"
+            ),
+            "description": (
+                "Observed parcel processing throughput. "
+                "Warning threshold: 800 parcels/hour."
             ),
         },
         {
-            "metric": "backlog",
-            "value": telemetry["backlog"],
-            "unit": "parcels",
-            "threshold": 300,
-            "status": (
-                "above_threshold"
-                if telemetry["backlog"] > 300
-                else "normal"
+            "name": "Parcel Backlog",
+            "observed_value": f"{telemetry['backlog']} parcels",
+            "description": (
+                "Observed parcel backlog. "
+                "Warning threshold: 300 parcels."
             ),
         },
     ]
@@ -62,12 +51,8 @@ def evidence_agent(
     return {"evidence": evidence}
 
 
-def hypothesis_agent(
-    state: InvestigationState,
-) -> dict:
-    """
-    Evaluate candidate operational hypotheses.
-    """
+def hypothesis_agent(state: InvestigationState) -> dict:
+    """Evaluate candidate operational hypotheses deterministically."""
 
     telemetry = state["telemetry"]
 
@@ -78,12 +63,12 @@ def hypothesis_agent(
     hypotheses = [
         {
             "name": "Scanning system degradation",
-            "supported": scan_problem,
-            "confidence": (
-                0.91 if scan_problem and processing_problem
-                else 0.65 if scan_problem
-                else 0.20
+            "description": (
+                "The parcel scanning process may be experiencing "
+                "a hardware, software or configuration problem."
             ),
+            "confidence": 0.91 if scan_problem else 0.20,
+            "supported": scan_problem,
             "reason": (
                 "Scanning success is below the configured threshold."
                 if scan_problem
@@ -92,12 +77,12 @@ def hypothesis_agent(
         },
         {
             "name": "Processing capacity constraint",
-            "supported": processing_problem,
-            "confidence": (
-                0.88 if processing_problem and backlog_problem
-                else 0.60 if processing_problem
-                else 0.20
+            "description": (
+                "The hub may not be processing parcels "
+                "at its expected operational throughput."
             ),
+            "confidence": 0.88 if processing_problem else 0.20,
+            "supported": processing_problem,
             "reason": (
                 "Processing throughput is below the configured threshold."
                 if processing_problem
@@ -106,12 +91,12 @@ def hypothesis_agent(
         },
         {
             "name": "Parcel backlog congestion",
-            "supported": backlog_problem,
-            "confidence": (
-                0.86 if backlog_problem and processing_problem
-                else 0.60 if backlog_problem
-                else 0.20
+            "description": (
+                "Accumulating parcels may be contributing "
+                "to delays in hub operations."
             ),
+            "confidence": 0.86 if backlog_problem else 0.20,
+            "supported": backlog_problem,
             "reason": (
                 "Parcel backlog exceeds the configured threshold."
                 if backlog_problem
@@ -128,27 +113,29 @@ def hypothesis_agent(
     return {"hypotheses": hypotheses}
 
 
-def diagnosis_agent(
-    state: InvestigationState,
-) -> dict:
-    """
-    Generate an explanation using the local Qwen model.
-    """
+def diagnosis_agent(state: InvestigationState) -> dict:
+    """Generate an evidence-grounded explanation using Ollama."""
 
-    diagnosis = generate_diagnosis(
-        evidence=state["evidence"],
-        hypotheses=state["hypotheses"],
-    )
+    hypotheses = state["hypotheses"]
 
     supported = [
-        item for item in state["hypotheses"]
+        item
+        for item in hypotheses
         if item["supported"]
     ]
 
+    primary = supported[0] if supported else None
+
     confidence = (
-        supported[0]["confidence"]
-        if supported
+        primary["confidence"]
+        if primary is not None
         else 0.20
+    )
+
+    diagnosis = generate_diagnosis(
+        evidence=state["evidence"],
+        hypotheses=hypotheses,
+        primary_hypothesis=primary,
     )
 
     return {
@@ -158,9 +145,7 @@ def diagnosis_agent(
 
 
 def build_investigation_graph():
-    """
-    Build and compile the NetworkPulse investigation workflow.
-    """
+    """Build and compile the NetworkPulse investigation workflow."""
 
     workflow = StateGraph(InvestigationState)
 
@@ -179,12 +164,8 @@ def build_investigation_graph():
 investigation_graph = build_investigation_graph()
 
 
-def run_ai_investigation(
-    telemetry: dict,
-) -> dict:
-    """
-    Run the complete AI investigation workflow.
-    """
+def run_ai_investigation(telemetry: dict) -> dict:
+    """Run the complete AI investigation workflow."""
 
     required_fields = {
         "scan_success_rate",
