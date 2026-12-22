@@ -2,17 +2,20 @@
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+
 DATABASE_URL = "sqlite:///./networkpulse.db"
+
 
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False},
 )
 
+
 SessionLocal = sessionmaker(
-    bind=engine,
-    autoflush=False,
     autocommit=False,
+    autoflush=False,
+    bind=engine,
 )
 
 
@@ -25,6 +28,7 @@ def migrate_sqlite_schema():
     Safely add new investigation columns to an existing SQLite database.
     Existing investigation history is preserved.
     """
+
     if engine.dialect.name != "sqlite":
         return
 
@@ -74,6 +78,7 @@ def migrate_sqlite_schema():
 
 def get_db():
     db = SessionLocal()
+
     try:
         yield db
     finally:
