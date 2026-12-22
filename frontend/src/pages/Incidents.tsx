@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Search,
@@ -7,55 +7,228 @@ import {
   Activity,
   ArrowRight,
   X,
+  RefreshCw,
+  BrainCircuit,
+  LoaderCircle,
 } from "lucide-react";
 
 import IncidentCard from "../components/IncidentCard";
-import { mockIncidents } from "../data/mockdata";
-import { mockInvestigation } from "../data/mockInvestigations";
 
-type Incident = (typeof mockIncidents)[number];
+import {
+  getIncidents,
+  runInvestigation,
+  runAIInvestigation,
+  type Incident,
+  type InvestigationResponse,
+} from "../services/api";
 
 interface IncidentsProps {
-  onViewInvestigation: () => void;
+  onViewInvestigation: (
+    report: InvestigationResponse
+  ) => void;
+
+  onBusyChange: (busy: boolean) => void;
+}
+
+type InvestigationMode = "standard" | "ai";
+
+function formatDate(value: string) {
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString();
+}
+
+function capitalize(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function Incidents({
   onViewInvestigation,
+  onBusyChange,
 }: IncidentsProps) {
+  const [incidents, setIncidents] = useState<Incident[]>([]);
   const [search, setSearch] = useState("");
-  const [severity, setSeverity] = useState("All");
-  const [selectedIncident, setSelectedIncident] =
-    useState<Incident | null>(null);
-  const hasInvestigation =
-    selectedIncident !== null &&
-    selectedIncident.title === mockInvestigation.incident &&
-    selectedIncident.hub === mockInvestigation.hub &&
-    selectedIncident.time === mockInvestigation.startedAt;
+  const [severity, setSeverity] = useState("all");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const filteredIncidents = mockIncidents.filter((incident) => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Investigation state
+  const [investigationMode, setInvestigationMode] =
+    useState<InvestigationMode | null>(null);
+
+  const [investigationError, setInvestigationError] =
+    useState("");
+
+  const requestPending = useRef(false);
+  const mounted = useRef(false);
+
+  const investigating = investigationMode !== null;
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // Fetch incidents from backend
+  useEffect(() => {
+    let active = true;
+
+    getIncidents()
+      .then((data) => {
+        if (active) {
+          setIncidents(data);
+          setError("");
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setIncidents([]);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to fetch incidents."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  function refreshIncidents() {
+    if (requestPending.current) return;
+
+    setLoading(true);
+    setError("");
+    setInvestigationError("");
+    setRefreshKey((previous) => previous + 1);
+  }
+
+  const selectedIncident =
+    incidents.find(
+      (incident) => incident.id === selectedId
+    ) ?? null;
+
+  // Open incident details
+  function openIncident(incidentId: number) {
+    if (requestPending.current) return;
+
+    setSelectedId(incidentId);
+    setInvestigationError("");
+  }
+
+  // Close incident details
+  function closeIncident() {
+    if (requestPending.current) return;
+
+    setSelectedId(null);
+    setInvestigationError("");
+  }
+
+  // Execute investigation
+  async function handleInvestigation(
+    mode: InvestigationMode
+  ) {
+    if (
+      !selectedIncident ||
+      requestPending.current
+    ) {
+      return;
+    }
+
+    const incidentId = selectedIncident.id;
+
+    requestPending.current = true;
+    onBusyChange(true);
+
+    setInvestigationMode(mode);
+    setInvestigationError("");
+
+    try {
+      const report =
+        mode === "ai"
+          ? await runAIInvestigation(incidentId)
+          : await runInvestigation(incidentId);
+
+      if (report.incident_id !== incidentId) {
+        throw new Error(
+          "The returned report belongs to a different incident."
+        );
+      }
+
+      if (mounted.current) {
+        onViewInvestigation(report);
+      }
+    } catch (err: unknown) {
+      if (mounted.current) {
+        setInvestigationError(
+          err instanceof Error
+            ? err.message
+            : "Unable to complete investigation."
+        );
+      }
+    } finally {
+      requestPending.current = false;
+      onBusyChange(false);
+
+      if (mounted.current) {
+        setInvestigationMode(null);
+      }
+    }
+  }
+
+  // Search and severity filtering
+  const filteredIncidents = incidents.filter((incident) => {
     const query = search.trim().toLowerCase();
 
     const matchesSearch =
       incident.title.toLowerCase().includes(query) ||
-      incident.hub.toLowerCase().includes(query);
+      incident.hub_code.toLowerCase().includes(query) ||
+      incident.summary.toLowerCase().includes(query);
 
     const matchesSeverity =
-      severity === "All" || incident.severity === severity;
+      severity === "all" ||
+      incident.severity.toLowerCase() === severity;
 
     return matchesSearch && matchesSeverity;
   });
 
-  const highCount = mockIncidents.filter(
-    (incident) => incident.severity === "High"
+  const criticalCount = incidents.filter(
+    (incident) =>
+      incident.severity.toLowerCase() === "critical"
   ).length;
 
-  const mediumCount = mockIncidents.filter(
-    (incident) => incident.severity === "Medium"
+  const openCount = incidents.filter(
+    (incident) =>
+      incident.status.toLowerCase() === "open"
   ).length;
 
-  const lowCount = mockIncidents.filter(
-    (incident) => incident.severity === "Low"
+  const resolvedCount = incidents.filter(
+    (incident) =>
+      incident.status.toLowerCase() === "resolved"
   ).length;
+
+  const severityOptions = Array.from(
+    new Set(
+      incidents.map(
+        (incident) => incident.severity.toLowerCase()
+      )
+    )
+  );
 
   return (
     <section className="incidents-page" id="incidents-page">
@@ -67,7 +240,9 @@ function Incidents({
           </p>
         </div>
 
-        <span className="demo-label">SYNTHETIC DEMO DATA</span>
+        <span className="demo-label">
+          LOCAL SYNTHETIC BACKEND
+        </span>
       </div>
 
       {/* Summary cards */}
@@ -75,25 +250,25 @@ function Incidents({
         <div className="incident-summary-card">
           <Activity size={22} />
           <p>Total Incidents</p>
-          <h2>{mockIncidents.length}</h2>
+          <h2>{loading || error ? "—" : incidents.length}</h2>
         </div>
 
         <div className="incident-summary-card high">
           <ShieldAlert size={22} />
-          <p>High Severity</p>
-          <h2>{highCount}</h2>
+          <p>Critical Incidents</p>
+          <h2>{loading || error ? "—" : criticalCount}</h2>
         </div>
 
         <div className="incident-summary-card medium">
           <AlertTriangle size={22} />
-          <p>Medium Severity</p>
-          <h2>{mediumCount}</h2>
+          <p>Open Incidents</p>
+          <h2>{loading || error ? "—" : openCount}</h2>
         </div>
 
         <div className="incident-summary-card low">
           <Activity size={22} />
-          <p>Low Severity</p>
-          <h2>{lowCount}</h2>
+          <p>Resolved Incidents</p>
+          <h2>{loading || error ? "—" : resolvedCount}</h2>
         </div>
       </div>
 
@@ -107,7 +282,9 @@ function Incidents({
             placeholder="Search incidents or hubs..."
             aria-label="Search incidents or hubs"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) =>
+              setSearch(event.target.value)
+            }
           />
         </div>
 
@@ -115,57 +292,107 @@ function Incidents({
           className="severity-filter"
           aria-label="Filter incidents by severity"
           value={severity}
-          onChange={(event) => setSeverity(event.target.value)}
+          onChange={(event) =>
+            setSeverity(event.target.value)
+          }
         >
-          <option value="All">All Severities</option>
-          <option value="High">High</option>
-          <option value="Medium">Medium</option>
-          <option value="Low">Low</option>
+          <option value="all">All Severities</option>
+
+          {severityOptions.map((option) => (
+            <option key={option} value={option}>
+              {capitalize(option)}
+            </option>
+          ))}
         </select>
+
+        <button
+          type="button"
+          className="incident-view-button"
+          onClick={refreshIncidents}
+          disabled={loading || investigating}
+        >
+          <RefreshCw size={16} />
+          {loading ? "Refreshing..." : "Refresh"}
+        </button>
       </div>
 
       {/* Incident list */}
-      <div className="incident-results">
-        <p>{filteredIncidents.length} incidents found</p>
+      <div className="incident-results" aria-busy={loading}>
+        {loading ? (
+          <div className="incident-empty" role="status">
+            Loading incidents from backend...
+          </div>
+        ) : error ? (
+          <div className="incident-empty" role="alert">
+            <p>Unable to load incidents.</p>
+            <p>{error}</p>
 
-        {filteredIncidents.length === 0 ? (
-          <div className="incident-empty">
-            No matching incidents found.
+            <button
+              type="button"
+              className="incident-view-button"
+              onClick={refreshIncidents}
+            >
+              Retry
+            </button>
           </div>
         ) : (
-          filteredIncidents.map((incident) => (
-            <div
-              className="incident-list-item"
-              key={incident.title}
-            >
-              <IncidentCard {...incident} />
+          <>
+            <p>{filteredIncidents.length} incidents found</p>
 
-              <button
-                type="button"
-                className="incident-view-button"
-                onClick={() => setSelectedIncident(incident)}
-              >
-                View Details
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          ))
+            {incidents.length === 0 ? (
+              <div className="incident-empty">
+                No incidents detected by the backend.
+              </div>
+            ) : filteredIncidents.length === 0 ? (
+              <div className="incident-empty">
+                No matching incidents found.
+              </div>
+            ) : (
+              filteredIncidents.map((incident) => (
+                <div
+                  className="incident-list-item"
+                  key={incident.id}
+                >
+                  <IncidentCard
+                    title={incident.title}
+                    hub={incident.hub_code}
+                    severity={capitalize(incident.severity)}
+                    time={formatDate(incident.detected_at)}
+                  />
+
+                  <button
+                    type="button"
+                    className="incident-view-button"
+                    onClick={() => openIncident(incident.id)}
+                    disabled={investigating}
+                  >
+                    View Details
+                    <ArrowRight size={16} />
+                  </button>
+                </div>
+              ))
+            )}
+          </>
         )}
       </div>
 
       {/* Incident details panel */}
-      {selectedIncident && (
+      {!loading && !error && selectedIncident && (
         <section
           className="incident-detail-panel"
           aria-labelledby="incident-detail-title"
+          aria-busy={investigating}
         >
           <div className="incident-detail-header">
-            <h2 id="incident-detail-title">Incident Details</h2>
+            <h2 id="incident-detail-title">
+              Incident Details
+            </h2>
 
             <button
               type="button"
               aria-label="Close incident details"
-              onClick={() => setSelectedIncident(null)}
+              onClick={closeIncident}
+              disabled={investigating}
             >
               <X size={20} />
             </button>
@@ -173,28 +400,93 @@ function Incidents({
 
           <h3>{selectedIncident.title}</h3>
 
-          <p>Hub: {selectedIncident.hub}</p>
-          <p>Severity: {selectedIncident.severity}</p>
-          <p>Detected at: {selectedIncident.time}</p>
-          <p>Data source: Synthetic demo data</p>
-
+          <p>Incident ID: #{selectedIncident.id}</p>
+          <p>Hub: {selectedIncident.hub_code}</p>
           <p>
-            Investigation status:{" "}
-            {hasInvestigation
-                ? "Report available"
-                : "No investigation report available"}
+            Severity: {capitalize(selectedIncident.severity)}
+          </p>
+          <p>
+            Status: {capitalize(selectedIncident.status)}
+          </p>
+          <p>
+            Detected at: {formatDate(selectedIncident.detected_at)}
+          </p>
+          <p>
+            Updated at: {formatDate(selectedIncident.updated_at)}
+          </p>
+
+          <h3>Incident Summary</h3>
+          <p>{selectedIncident.summary}</p>
+
+          <p>Data source: Local synthetic backend</p>
+
+          {/* Investigation actions */}
+          <div className="investigation-actions">
+            <h3>Investigation Actions</h3>
+
+            <p>
+              Analyze available evidence and possible
+              contributing causes.
             </p>
 
             <button
-            type="button"
-            className="investigation-button"
-            disabled={!hasInvestigation}
-            onClick={onViewInvestigation}
+              type="button"
+              className="investigation-button standard"
+              disabled={investigating}
+              onClick={() => handleInvestigation("standard")}
             >
-            {hasInvestigation
-                ? "View Investigation"
-                : "Investigation Unavailable"}
+              {investigationMode === "standard" ? (
+                <LoaderCircle size={18} />
+              ) : (
+                <Search size={18} />
+              )}
+
+              {investigationMode === "standard"
+                ? "Running Investigation..."
+                : "Run Standard Investigation"}
             </button>
+
+            <button
+              type="button"
+              className="investigation-button ai"
+              disabled={investigating}
+              onClick={() => handleInvestigation("ai")}
+            >
+              {investigationMode === "ai" ? (
+                <LoaderCircle size={18} />
+              ) : (
+                <BrainCircuit size={18} />
+              )}
+
+              {investigationMode === "ai"
+                ? "Running AI Investigation..."
+                : "Run AI Investigation"}
+            </button>
+
+            <p className="investigation-note">
+              AI investigation requires the Ollama service.
+            </p>
+
+            {investigating && (
+              <p role="status">
+                Investigation in progress. Please wait...
+              </p>
+            )}
+
+            {investigationError && (
+              <div
+                className="investigation-error"
+                role="alert"
+              >
+                <AlertTriangle size={18} />
+
+                <div>
+                  <strong>Investigation failed</strong>
+                  <p>{investigationError}</p>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
       )}
     </section>
