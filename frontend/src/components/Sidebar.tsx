@@ -1,4 +1,5 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import {
   Activity,
   LayoutDashboard,
@@ -9,26 +10,78 @@ import {
   Network,
 } from "lucide-react";
 
+import type { Page } from "../App";
+
+interface SidebarProps {
+  currentPage: Page;
+  onNavigate: (page: Page) => void;
+}
+
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, target: "overview" },
   { label: "Network Hubs", icon: Map, target: "network-hubs" },
   { label: "Live Telemetry", icon: Activity, target: "telemetry" },
-  { label: "Incidents", icon: AlertTriangle, target: "incidents" },
-  { label: "Investigations", icon: BrainCircuit, target: "" },
+  { label: "Incidents", icon: AlertTriangle, target: "incidents-page" },
+  { label: "Investigations", icon: BrainCircuit, target: "investigations-page" },
   { label: "Event Timeline", icon: Clock3, target: "event-timeline" },
 ];
 
-function Sidebar() {
+function Sidebar({
+  currentPage,
+  onNavigate,
+}: SidebarProps) {
   const [active, setActive] = useState("Overview");
+  const [pendingTarget, setPendingTarget] = useState("overview");
+
+  useEffect(() => {
+    const target =
+      currentPage === "incidents"
+        ? "incidents-page"
+        : currentPage === "investigations"
+          ? "investigations-page"
+          : pendingTarget;
+
+    document
+      .getElementById(target)
+      ?.scrollIntoView({ block: "start" });
+  }, [currentPage, pendingTarget]);
 
   function handleNavigation(label: string, target: string) {
-    const section = document.getElementById(target);
+    setActive(label);
 
-    if (section) {
-      setActive(label);
-      section.scrollIntoView({ block: "start" });
+    if (label === "Incidents") {
+      onNavigate("incidents");
+      document
+        .getElementById(target)
+        ?.scrollIntoView({ block: "start" });
+      return;
+    }
+
+    if (label === "Investigations") {
+      onNavigate("investigations");
+      document
+        .getElementById(target)
+        ?.scrollIntoView({ block: "start" });
+      return;
+    }
+
+    setPendingTarget(target);
+
+    if (currentPage !== "overview") {
+      onNavigate("overview");
+    } else {
+      document
+        .getElementById(target)
+        ?.scrollIntoView({ block: "start" });
     }
   }
+
+  const activeLabel =
+    currentPage === "incidents"
+      ? "Incidents"
+      : currentPage === "investigations"
+        ? "Investigations"
+        : active;
 
   return (
     <aside className="sidebar">
@@ -45,28 +98,31 @@ function Sidebar() {
 
       <div className="nav-section">WORKSPACE</div>
 
-      <nav className="navigation" aria-label="Main navigation">
+      <nav
+        className="navigation"
+        aria-label="Main navigation"
+      >
         {navigation.map(({ label, icon: Icon, target }) => (
           <button
             key={label}
             type="button"
-            className={`nav-item ${active === label ? "active" : ""}`}
+            className={`nav-item ${
+              activeLabel === label ? "active" : ""
+            }`}
             onClick={() => handleNavigation(label, target)}
-            disabled={!target}
-            aria-current={active === label ? "location" : undefined}
+            aria-current={
+              activeLabel === label ? "location" : undefined
+            }
           >
             <Icon size={19} />
             <span>{label}</span>
-
-            {!target && (
-              <small className="coming-soon">Soon</small>
-            )}
           </button>
         ))}
       </nav>
 
       <div className="sidebar-footer">
         <div className="footer-indicator" />
+
         <div>
           <strong>Prototype environment</strong>
           <span>Local synthetic network</span>

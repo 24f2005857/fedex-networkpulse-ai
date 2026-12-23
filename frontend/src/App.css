@@ -588,3 +588,844 @@ section[id] {
     margin-top: 12px;
   }
 }
+
+/* ==============================
+   INCIDENT MANAGEMENT PAGE
+================================= */
+
+.incidents-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Page header */
+
+.incident-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.incident-page-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin: 0 0 8px;
+}
+
+.incident-page-header p {
+  color: #94a3b8;
+  font-size: 14px;
+  margin: 0;
+}
+
+.demo-label {
+  background: rgba(245, 158, 11, 0.1);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* Incident summary cards */
+
+.incident-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.incident-summary-card {
+  background: #131f32;
+  border: 1px solid #26364d;
+  border-radius: 12px;
+  padding: 20px;
+  color: #8da7ff;
+}
+
+.incident-summary-card p {
+  color: #94a3b8;
+  font-size: 13px;
+  margin: 14px 0 8px;
+}
+
+.incident-summary-card h2 {
+  font-size: 30px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.incident-summary-card.high {
+  color: #f87171;
+}
+
+.incident-summary-card.medium {
+  color: #fbbf24;
+}
+
+.incident-summary-card.low {
+  color: #34d399;
+}
+
+/* Search and filter */
+
+.incident-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.incident-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  background: #131f32;
+  border: 1px solid #26364d;
+  border-radius: 8px;
+  padding: 12px 16px;
+  color: #94a3b8;
+}
+
+.incident-search input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #f1f5f9;
+  outline: none;
+  font: inherit;
+  font-size: 14px;
+}
+
+.incident-search input::placeholder {
+  color: #64748b;
+}
+
+.incident-search:focus-within {
+  border-color: #8da7ff;
+}
+
+.severity-filter {
+  background: #131f32;
+  color: #e2e8f0;
+  border: 1px solid #26364d;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  color-scheme: dark;
+}
+
+/* Incident results */
+
+.incident-results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.incident-results > p {
+  font-size: 13px;
+  color: #94a3b8;
+  margin: 0;
+}
+
+.incident-list-item {
+  background: #131f32;
+  border: 1px solid #26364d;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.2s ease;
+}
+
+.incident-list-item:hover {
+  border-color: #526b9d;
+}
+
+.incident-list-item .incident-card {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.incident-view-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-end;
+  background: rgba(99, 102, 241, 0.1);
+  color: #a5b4fc;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  border-radius: 7px;
+  padding: 9px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.incident-view-button:hover {
+  background: rgba(99, 102, 241, 0.2);
+}
+
+/* Empty state */
+
+.incident-empty {
+  background: #131f32;
+  border: 1px dashed #34435c;
+  border-radius: 12px;
+  padding: 40px 20px;
+  text-align: center;
+  color: #94a3b8;
+}
+
+/* Incident details panel */
+
+.incident-detail-panel {
+  background: #131f32;
+  border: 1px solid #526b9d;
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.incident-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.incident-detail-header h2 {
+  font-size: 18px;
+  color: #f1f5f9;
+  margin: 0;
+}
+
+.incident-detail-header button {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 6px;
+}
+
+.incident-detail-header button:hover {
+  color: #ffffff;
+}
+
+.incident-detail-panel h3 {
+  color: #f1f5f9;
+  font-size: 17px;
+  margin: 0 0 18px;
+}
+
+.incident-detail-panel p {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+
+.investigation-button {
+  background: #6366f1;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 18px;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.investigation-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Keyboard accessibility */
+
+.incidents-page button:focus-visible,
+.incidents-page select:focus-visible {
+  outline: 2px solid #8da7ff;
+  outline-offset: 3px;
+}
+
+/* Responsive layout */
+
+@media (max-width: 1100px) {
+  .incident-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .incident-page-header h1 {
+    font-size: 23px;
+  }
+
+  .incident-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .incident-summary-grid {
+    gap: 10px;
+  }
+
+  .incident-summary-card {
+    padding: 15px;
+  }
+
+  .incident-summary-card h2 {
+    font-size: 24px;
+  }
+
+  .incident-view-button {
+    width: 100%;
+  }
+
+  .incident-detail-panel {
+    padding: 16px;
+  }
+}
+/* Overview page layout */
+
+.overview-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* =================================
+   AI INVESTIGATION DASHBOARD
+==================================== */
+
+.investigations-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Page header */
+
+.investigation-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.investigation-page-header h1 {
+  color: #f1f5f9;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.investigation-page-header p {
+  color: #94a3b8;
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Selected incident overview */
+
+.investigation-overview {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: #131f32;
+  border: 1px solid #34435c;
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.investigation-overview-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+  border-radius: 12px;
+}
+
+.investigation-overview-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.investigation-overview-details > span {
+  color: #818cf8;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.investigation-overview-details h2 {
+  color: #f1f5f9;
+  font-size: 20px;
+  margin: 8px 0;
+}
+
+.investigation-overview-details p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #94a3b8;
+  font-size: 13px;
+  margin: 0;
+}
+
+.investigation-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.investigation-completed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #34d399;
+  font-size: 13px;
+}
+
+/* Summary cards */
+
+.investigation-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.investigation-summary-card {
+  background: #131f32;
+  border: 1px solid #26364d;
+  border-radius: 12px;
+  padding: 20px;
+  color: #a5b4fc;
+}
+
+.investigation-summary-card p {
+  color: #94a3b8;
+  font-size: 13px;
+  margin: 14px 0 8px;
+}
+
+.investigation-summary-card h2 {
+  color: #f1f5f9;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0;
+}
+
+/* Investigation panels */
+
+.investigation-content-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.investigation-panel {
+  background: #131f32;
+  border: 1px solid #26364d;
+  border-radius: 12px;
+  padding: 24px;
+  min-width: 0;
+}
+
+.investigation-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #a5b4fc;
+  margin-bottom: 24px;
+}
+
+.investigation-panel-title h2 {
+  color: #f1f5f9;
+  font-size: 18px;
+  margin: 0;
+}
+
+/* Investigation activity */
+
+.investigation-activity-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.investigation-activity-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.investigation-activity-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  left: 15px;
+  width: 1px;
+  background: #34435c;
+}
+
+.investigation-activity-item:last-child {
+  padding-bottom: 0;
+}
+
+.activity-check {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  background: #12362f;
+  color: #34d399;
+  border-radius: 50%;
+}
+
+.activity-information {
+  min-width: 0;
+}
+
+.activity-information > span {
+  color: #818cf8;
+  font-size: 12px;
+}
+
+.activity-information h3 {
+  color: #e2e8f0;
+  font-size: 14px;
+  margin: 5px 0;
+}
+
+.activity-information p {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* Evidence timeline */
+
+.investigation-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.investigation-evidence-item {
+  background: #0f1929;
+  border: 1px solid #26364d;
+  border-left: 3px solid #818cf8;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.evidence-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.evidence-meta span:first-child {
+  color: #a5b4fc;
+  font-weight: 600;
+}
+
+.evidence-meta span:last-child {
+  margin-left: auto;
+}
+
+.investigation-evidence-item h3 {
+  color: #e2e8f0;
+  font-size: 14px;
+  margin: 12px 0 8px;
+}
+
+.investigation-evidence-item p {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* Hypothesis comparison */
+
+.hypothesis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hypothesis-card {
+  background: #0f1929;
+  border: 1px solid #26364d;
+  border-radius: 10px;
+  padding: 18px;
+}
+
+.hypothesis-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hypothesis-header h3 {
+  color: #e2e8f0;
+  font-size: 15px;
+  margin: 0;
+}
+
+.hypothesis-assessment {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hypothesis-assessment.most-supported {
+  background: rgba(52, 211, 153, 0.1);
+  color: #34d399;
+}
+
+.hypothesis-assessment.possible {
+  background: rgba(251, 191, 36, 0.1);
+  color: #fbbf24;
+}
+
+.hypothesis-assessment.insufficient-evidence {
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+}
+
+.hypothesis-card p {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+
+.hypothesis-evidence {
+  color: #a5b4fc;
+  font-size: 12px;
+}
+
+/* Final diagnosis report */
+
+.diagnosis-panel {
+  border-color: #4b5487;
+}
+
+.diagnosis-cause {
+  background: rgba(99, 102, 241, 0.07);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.diagnosis-cause > span {
+  color: #a5b4fc;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.diagnosis-cause h3 {
+  color: #f1f5f9;
+  font-size: 21px;
+  margin: 12px 0;
+}
+
+.diagnosis-cause p {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* Investigation limitations */
+
+.diagnosis-limitation {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: rgba(245, 158, 11, 0.07);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 18px;
+  color: #fbbf24;
+}
+
+.diagnosis-limitation > svg {
+  flex-shrink: 0;
+}
+
+.diagnosis-limitation strong {
+  font-size: 14px;
+}
+
+.diagnosis-limitation p {
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+
+/* Recommended actions */
+
+.diagnosis-recommendations {
+  margin-top: 24px;
+}
+
+.diagnosis-recommendations h3 {
+  color: #f1f5f9;
+  font-size: 16px;
+  margin: 0 0 16px;
+}
+
+.recommendation-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #26364d;
+}
+
+.recommendation-item:last-child {
+  border-bottom: none;
+}
+
+.recommendation-item > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+  font-size: 12px;
+}
+
+.recommendation-item p {
+  color: #cbd5e1;
+  font-size: 14px;
+  margin: 0;
+}
+
+.diagnosis-disclaimer {
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.6;
+  border-top: 1px solid #26364d;
+  padding-top: 16px;
+  margin: 20px 0 0;
+}
+
+/* Responsive investigation layout */
+
+@media (max-width: 1100px) {
+  .investigation-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .investigation-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .investigation-page-header h1 {
+    font-size: 23px;
+  }
+
+  .investigation-overview {
+    flex-wrap: wrap;
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .investigation-overview-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .investigation-overview-details h2 {
+    font-size: 16px;
+  }
+
+  .investigation-status {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .investigation-summary-card {
+    padding: 15px;
+  }
+
+  .investigation-summary-card h2 {
+    font-size: 24px;
+  }
+
+  .investigation-panel {
+    padding: 16px;
+  }
+
+  .diagnosis-cause h3 {
+    font-size: 18px;
+  }
+
+  .evidence-meta span:last-child {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .investigation-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
