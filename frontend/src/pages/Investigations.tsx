@@ -16,6 +16,7 @@ import type {
   HypothesisResponse,
 } from "../services/api";
 import AgentActivity from "../components/AgentActivity";
+import { getRelevantEvidence } from "../utils/hypothesisEvidence";
 
 interface InvestigationsProps {
   report: InvestigationResponse | null;
@@ -123,19 +124,6 @@ function Investigations({ report }: InvestigationsProps) {
       item.evidence_type.startsWith("historical_")
   );
 
-  function getRelevantEvidence(hypothesisName: string) {
-    const evidenceTypes: Record<string, string> = {
-      "Scanning system degradation": "scan_success_rate",
-      "Processing capacity constraint": "processing_rate",
-      "Parcel backlog congestion": "backlog",
-    };
-
-    const evidenceType = evidenceTypes[hypothesisName];
-
-    return sourceEvidence.filter(
-      (item) => item.evidence_type === evidenceType
-    );
-  }
 
 
   return (
@@ -258,8 +246,6 @@ function Investigations({ report }: InvestigationsProps) {
         />
 
         {/* Evidence Timeline */}
-
-        
         <section className="investigation-panel">
           <div className="investigation-panel-title">
             <Database size={20} />
@@ -399,8 +385,6 @@ function Investigations({ report }: InvestigationsProps) {
       </div>
 
       {/* Hypothesis Comparison */}
-
-      
       <section className="investigation-panel">
         <div className="investigation-panel-title">
           <GitCompare size={20} />
@@ -428,7 +412,9 @@ function Investigations({ report }: InvestigationsProps) {
                 primaryHypothesis?.id === hypothesis.id;
 
               const relevantEvidence = getRelevantEvidence(
-                hypothesis.name
+                hypothesis.rationale,
+                sourceEvidence,
+                investigation.telemetry_event_id
               );
 
               const assessment = isPrimary
@@ -489,11 +475,12 @@ function Investigations({ report }: InvestigationsProps) {
                   </div>
 
                   <div className="hypothesis-linked-evidence">
-                    <h4>Relevant Source Evidence</h4>
+                    <h4>Source Metrics Mentioned in Rationale</h4>
 
                     {relevantEvidence.length === 0 ? (
                       <p className="investigation-note">
-                        No matching source evidence available.
+                        No source metric reference could be matched.
+                        Refer to the backend rationale and evidence timeline.
                       </p>
                     ) : (
                       relevantEvidence.map((item) => (
@@ -530,16 +517,15 @@ function Investigations({ report }: InvestigationsProps) {
         </p>
 
         <p className="investigation-note">
-          Relevant evidence is matched by the frontend using
-          known telemetry metric types. The API does not
+          Source evidence references are inferred by matching
+          metric terminology in the backend rationale.
+          These matches do not establish confirmed evidence
+          relationships or prove causation. The API does not
           provide explicit hypothesis-to-evidence links.
         </p>
       </section>
 
-
       {/* Final Diagnosis Report */}
-
-      
       <section className="investigation-panel diagnosis-panel">
         <div className="investigation-panel-title">
           <FileText size={20} />

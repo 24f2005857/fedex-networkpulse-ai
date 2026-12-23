@@ -112,7 +112,7 @@ function Incidents({
     };
   }, [refreshKey]);
 
-  
+
   function refreshIncidents() {
     if (requestPending.current) return;
 
@@ -130,7 +130,7 @@ function Incidents({
     ) ?? null;
 
   // Open incident details
-  
+
   function openIncident(incidentId: number) {
     if (requestPending.current) return;
 
@@ -141,8 +141,8 @@ function Incidents({
 
 
   // Close incident details
-  
-  
+
+
   function closeIncident() {
     if (requestPending.current) return;
 
@@ -153,7 +153,7 @@ function Incidents({
 
 
   // Execute investigation
-  
+
   async function handleInvestigation(
     mode: InvestigationMode
   ) {
@@ -260,7 +260,6 @@ function Incidents({
             Monitor and investigate logistics network anomalies.
           </p>
         </div>
-
         <span className="demo-label">
           LOCAL SYNTHETIC BACKEND
         </span>
@@ -491,7 +490,7 @@ function Incidents({
               AI investigation requires the Ollama service.
             </p>
 
-            
+
             {lastInvestigationMode &&
               (investigating || investigationError) && (
                 <AgentActivity

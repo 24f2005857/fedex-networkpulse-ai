@@ -1,17 +1,27 @@
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { useEffect, useRef, useState } from "react";
 import { RefreshCw, AlertTriangle } from "lucide-react";
 import "./App.css";
 
-import Overview from "./pages/Overview";
-import Incidents from "./pages/Incidents";
-import Investigations from "./pages/Investigations";
 import Sidebar from "./components/Sidebar";
 
 import {
   getInvestigation,
   type InvestigationResponse,
 } from "./services/api";
+
+// Lazy-loaded pages
+const Overview = lazy(() => import("./pages/Overview"));
+const Incidents = lazy(() => import("./pages/Incidents"));
+const Investigations = lazy(
+  () => import("./pages/Investigations")
+);
 
 export type Page =
   | "overview"
@@ -59,6 +69,27 @@ function getInitialPage(): Page {
   }
 
   return "overview";
+}
+
+// Loading state for lazy-loaded pages
+function PageLoading() {
+  return (
+    <section className="investigations-page">
+      <div
+        className="investigation-panel investigation-empty"
+        role="status"
+        aria-live="polite"
+      >
+        <RefreshCw size={32} className="spinning" />
+
+        <h2>Loading Page</h2>
+
+        <p>
+          Preparing the NetworkPulse workspace...
+        </p>
+      </div>
+    </section>
+  );
 }
 
 function App() {
@@ -269,104 +300,113 @@ function App() {
           </div>
         )}
 
-        {page === "overview" && (
-          <Overview
-            onBusyChange={handleBusyChange}
-          />
-        )}
+        <Suspense fallback={<PageLoading />}>
 
-        {page === "incidents" && (
-          <Incidents
-            onViewInvestigation={handleViewInvestigation}
-            onBusyChange={handleBusyChange}
-          />
-        )}
+          {page === "overview" && (
+            <Overview
+              onBusyChange={handleBusyChange}
+            />
+          )}
 
-        {page === "investigations" && (
-          <>
-            {!restoringInvestigation &&
-              (investigationReport || restorationError) && (
-                <div className="report-refresh-toolbar">
-                  <span>
-                    {investigationReport
-                      ? `Investigation #${investigationReport.id}`
-                      : "Saved Investigation"}
-                  </span>
+          {page === "incidents" && (
+            <Incidents
+              onViewInvestigation={
+                handleViewInvestigation
+              }
+              onBusyChange={handleBusyChange}
+            />
+          )}
 
-                  <button
-                    type="button"
-                    className="incident-view-button"
-                    disabled={
-                      refreshingReport || requestBusy
-                    }
-                    onClick={handleRefreshInvestigation}
-                  >
-                    <RefreshCw
-                      size={16}
-                      className={
-                        refreshingReport
-                          ? "spinning"
-                          : ""
+          {page === "investigations" && (
+            <>
+              {!restoringInvestigation &&
+                (investigationReport ||
+                  restorationError) && (
+                  <div className="report-refresh-toolbar">
+                    <span>
+                      {investigationReport
+                        ? `Investigation #${investigationReport.id}`
+                        : "Saved Investigation"}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="incident-view-button"
+                      disabled={
+                        refreshingReport || requestBusy
                       }
-                    />
+                      onClick={
+                        handleRefreshInvestigation
+                      }
+                    >
+                      <RefreshCw
+                        size={16}
+                        className={
+                          refreshingReport
+                            ? "spinning"
+                            : ""
+                        }
+                      />
 
-                    {refreshingReport
-                      ? "Refreshing..."
-                      : "Refresh Report"}
-                  </button>
+                      {refreshingReport
+                        ? "Refreshing..."
+                        : "Refresh Report"}
+                    </button>
+                  </div>
+                )}
+
+              {restorationError && (
+                <div
+                  className="report-restoration-error"
+                  role="alert"
+                >
+                  <AlertTriangle size={20} />
+
+                  <div>
+                    <strong>
+                      Unable to retrieve investigation
+                    </strong>
+
+                    <p>{restorationError}</p>
+
+                    <p>
+                      {investigationReport
+                        ? "Showing the previously loaded report. Retry using Refresh Report."
+                        : "Check the backend connection and retry, or run a new investigation."}
+                    </p>
+                  </div>
                 </div>
               )}
 
-            {restorationError && (
-              <div
-                className="report-restoration-error"
-                role="alert"
-              >
-                <AlertTriangle size={20} />
+              {restoringInvestigation &&
+              !investigationReport ? (
+                <section className="investigations-page">
+                  <div
+                    className="investigation-panel investigation-empty"
+                    role="status"
+                  >
+                    <RefreshCw
+                      size={32}
+                      className="spinning"
+                    />
 
-                <div>
-                  <strong>
-                    Unable to retrieve investigation
-                  </strong>
+                    <h2>Restoring Investigation</h2>
 
-                  <p>{restorationError}</p>
+                    <p>
+                      Retrieving your previous report
+                      from the backend...
+                    </p>
+                  </div>
+                </section>
+              ) : (
+                <Investigations
+                  report={investigationReport}
+                />
+              )}
+            </>
+          )}
 
-                  <p>
-                    {investigationReport
-                      ? "Showing the previously loaded report. Retry using Refresh Report."
-                      : "Check the backend connection and retry, or run a new investigation."}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {restoringInvestigation &&
-            !investigationReport ? (
-              <section className="investigations-page">
-                <div
-                  className="investigation-panel investigation-empty"
-                  role="status"
-                >
-                  <RefreshCw
-                    size={32}
-                    className="spinning"
-                  />
-
-                  <h2>Restoring Investigation</h2>
-
-                  <p>
-                    Retrieving your previous report
-                    from the backend...
-                  </p>
-                </div>
-              </section>
-            ) : (
-              <Investigations
-                report={investigationReport}
-              />
-            )}
-          </>
-        )}
+        </Suspense>
       </main>
     </div>
   );
