@@ -13,6 +13,7 @@ from app.models import (
 )
 from app.schemas.investigation import InvestigationResponse
 from app.services.investigation import run_investigation
+from app.services.causal_graph import build_causal_graph
 from app.agents.investigation_graph import run_ai_investigation
 
 
@@ -171,6 +172,78 @@ def ai_investigate_incident(
         raise
 
     return serialize_investigation(db, investigation)
+
+
+@router.get(
+    "/investigations/{investigation_id}/graph",
+)
+def get_investigation_graph(
+    investigation_id: int,
+    db: Session = Depends(get_db),
+):
+    investigation = db.get(
+        Investigation,
+        investigation_id,
+    )
+
+    if investigation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Investigation not found.",
+        )
+
+    if investigation.telemetry_event_id is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Investigation has no source telemetry event.",
+        )
+
+    telemetry_event = db.get(
+        TelemetryEvent,
+        investigation.telemetry_event_id,
+    )
+
+    if telemetry_event is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Source telemetry event is unavailable.",
+        )
+
+    hypotheses = db.scalars(
+        select(Hypothesis)
+        .where(
+            Hypothesis.investigation_id == investigation.id
+        )
+        .order_by(Hypothesis.confidence.desc())
+    ).all()
+
+    telemetry = {
+        "scan_success_rate": telemetry_event.scan_success_rate,
+        "processing_rate": telemetry_event.processing_rate,
+        "backlog": telemetry_event.backlog,
+    }
+
+    hypothesis_data = [
+        {
+            "name": item.name,
+            "confidence": item.confidence,
+            "supported": item.is_supported,
+            "reason": item.rationale,
+        }
+        for item in hypotheses
+    ]
+
+    graph = build_causal_graph(
+        telemetry=telemetry,
+        hypotheses=hypothesis_data,
+        event_id=telemetry_event.id,
+        incident_id=investigation.incident_id,
+    )
+
+    graph["investigation_id"] = investigation.id
+    graph["investigation_method"] = investigation.method
+
+    return graph
 
 
 @router.get(
