@@ -73,6 +73,55 @@ export interface InvestigationResponse {
   hypotheses: HypothesisResponse[];
 }
 
+export type InvestigationGraphNodeType =
+  | "telemetry_event"
+  | "incident"
+  | "telemetry_metric"
+  | "hypothesis";
+
+export interface InvestigationGraphNode {
+  id: string;
+  type: InvestigationGraphNodeType;
+  label: string;
+  details?: string;
+  value?: number;
+  unit?: string;
+  threshold?: number;
+  breached?: boolean;
+  supported?: boolean;
+  evidence_score?: number;
+  status?: "supported" | "not_supported";
+}
+
+export interface InvestigationGraphEdge {
+  source: string;
+  target: string;
+  relationship:
+    | "associated_with"
+    | "contains_measurement"
+    | "primary_indicator"
+    | "supporting_indicator";
+  confirmed: boolean;
+  evidence_status?: "abnormal" | "within_threshold";
+}
+
+export interface InvestigationGraphSummary {
+  node_count: number;
+  edge_count: number;
+  hypothesis_count: number;
+  supported_hypotheses: number;
+}
+
+export interface InvestigationGraphResponse {
+  graph_type: "telemetry_evidence_relationship_graph";
+  causation_confirmed: boolean;
+  nodes: InvestigationGraphNode[];
+  edges: InvestigationGraphEdge[];
+  summary: InvestigationGraphSummary;
+  investigation_id: number;
+  investigation_method: "standard" | "ai";
+}
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
 async function apiRequest(
@@ -227,4 +276,71 @@ export async function getInvestigation(
   );
 
   return parseInvestigation(data);
+}
+
+function parseInvestigationGraph(
+  data: unknown
+): InvestigationGraphResponse {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Invalid investigation graph response from server.");
+  }
+
+  const graph = data as InvestigationGraphResponse;
+
+  if (
+    graph.graph_type !== "telemetry_evidence_relationship_graph" ||
+    typeof graph.causation_confirmed !== "boolean" ||
+    !Array.isArray(graph.nodes) ||
+    !Array.isArray(graph.edges) ||
+    typeof graph.investigation_id !== "number" ||
+    (graph.investigation_method !== "standard" &&
+      graph.investigation_method !== "ai") ||
+    !graph.summary ||
+    typeof graph.summary.node_count !== "number" ||
+    typeof graph.summary.edge_count !== "number" ||
+    typeof graph.summary.hypothesis_count !== "number" ||
+    typeof graph.summary.supported_hypotheses !== "number"
+  ) {
+    throw new Error("Incomplete or invalid investigation graph.");
+  }
+
+  const validNodeTypes: InvestigationGraphNodeType[] = [
+    "telemetry_event",
+    "incident",
+    "telemetry_metric",
+    "hypothesis",
+  ];
+
+  for (const node of graph.nodes) {
+    if (
+      typeof node.id !== "string" ||
+      typeof node.label !== "string" ||
+      !validNodeTypes.includes(node.type)
+    ) {
+      throw new Error("Invalid node in investigation graph.");
+    }
+  }
+
+  for (const edge of graph.edges) {
+    if (
+      typeof edge.source !== "string" ||
+      typeof edge.target !== "string" ||
+      typeof edge.relationship !== "string" ||
+      typeof edge.confirmed !== "boolean"
+    ) {
+      throw new Error("Invalid edge in investigation graph.");
+    }
+  }
+
+  return graph;
+}
+
+export async function getInvestigationGraph(
+  investigationId: number
+): Promise<InvestigationGraphResponse> {
+  const data = await apiRequest(
+    `/api/investigations/${investigationId}/graph`
+  );
+
+  return parseInvestigationGraph(data);
 }

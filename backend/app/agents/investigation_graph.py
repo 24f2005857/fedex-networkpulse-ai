@@ -3,6 +3,7 @@ from typing import TypedDict
 
 from langgraph.graph import StateGraph, START, END
 
+from app.services.hypothesis_scoring import evaluate_hypotheses
 from app.services.llm_service import generate_diagnosis
 
 
@@ -52,63 +53,9 @@ def evidence_agent(state: InvestigationState) -> dict:
 
 
 def hypothesis_agent(state: InvestigationState) -> dict:
-    """Evaluate candidate operational hypotheses deterministically."""
+    """Evaluate hypotheses using the shared deterministic scoring engine."""
 
-    telemetry = state["telemetry"]
-
-    scan_problem = telemetry["scan_success_rate"] < 90.0
-    processing_problem = telemetry["processing_rate"] < 800.0
-    backlog_problem = telemetry["backlog"] > 300
-
-    hypotheses = [
-        {
-            "name": "Scanning system degradation",
-            "description": (
-                "The parcel scanning process may be experiencing "
-                "a hardware, software or configuration problem."
-            ),
-            "confidence": 0.91 if scan_problem else 0.20,
-            "supported": scan_problem,
-            "reason": (
-                "Scanning success is below the configured threshold."
-                if scan_problem
-                else "Scanning success is within the configured threshold."
-            ),
-        },
-        {
-            "name": "Processing capacity constraint",
-            "description": (
-                "The hub may not be processing parcels "
-                "at its expected operational throughput."
-            ),
-            "confidence": 0.88 if processing_problem else 0.20,
-            "supported": processing_problem,
-            "reason": (
-                "Processing throughput is below the configured threshold."
-                if processing_problem
-                else "Processing throughput is within the configured threshold."
-            ),
-        },
-        {
-            "name": "Parcel backlog congestion",
-            "description": (
-                "Accumulating parcels may be contributing "
-                "to delays in hub operations."
-            ),
-            "confidence": 0.86 if backlog_problem else 0.20,
-            "supported": backlog_problem,
-            "reason": (
-                "Parcel backlog exceeds the configured threshold."
-                if backlog_problem
-                else "Parcel backlog is within the configured threshold."
-            ),
-        },
-    ]
-
-    hypotheses.sort(
-        key=lambda item: item["confidence"],
-        reverse=True,
-    )
+    hypotheses = evaluate_hypotheses(state["telemetry"])
 
     return {"hypotheses": hypotheses}
 
@@ -129,7 +76,7 @@ def diagnosis_agent(state: InvestigationState) -> dict:
     confidence = (
         primary["confidence"]
         if primary is not None
-        else 0.20
+        else 0.0
     )
 
     diagnosis = generate_diagnosis(
@@ -172,6 +119,9 @@ def run_ai_investigation(telemetry: dict) -> dict:
         "processing_rate",
         "backlog",
     }
+
+    if not isinstance(telemetry, dict):
+        raise ValueError("Telemetry must be a dictionary.")
 
     if not required_fields.issubset(telemetry):
         raise ValueError(

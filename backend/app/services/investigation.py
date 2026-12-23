@@ -9,6 +9,7 @@ from app.models import (
     Investigation,
     TelemetryEvent,
 )
+from app.services.hypothesis_scoring import evaluate_hypotheses
 
 
 def run_investigation(
@@ -145,70 +146,13 @@ def run_investigation(
 
     db.add_all(evidence_items)
 
-    scan_problem = latest_event.scan_success_rate < 90.0
-    processing_problem = latest_event.processing_rate < 800.0
-    backlog_problem = latest_event.backlog > 300
+    telemetry = {
+        "scan_success_rate": latest_event.scan_success_rate,
+        "processing_rate": latest_event.processing_rate,
+        "backlog": latest_event.backlog,
+    }
 
-    hypotheses = [
-        {
-            "name": "Scanning system degradation",
-            "description": (
-                "The parcel scanning process may be experiencing "
-                "a hardware, software or configuration problem."
-            ),
-            "confidence": (
-                0.91 if scan_problem and processing_problem
-                else 0.65 if scan_problem
-                else 0.20
-            ),
-            "supported": scan_problem,
-            "rationale": (
-                f"Observed scan success rate: "
-                f"{latest_event.scan_success_rate:.2f}%. "
-                "The configured warning threshold is 90%."
-            ),
-        },
-        {
-            "name": "Processing capacity constraint",
-            "description": (
-                "The hub may not be processing parcels at its "
-                "expected operational throughput."
-            ),
-            "confidence": (
-                0.88 if processing_problem and backlog_problem
-                else 0.60 if processing_problem
-                else 0.20
-            ),
-            "supported": processing_problem,
-            "rationale": (
-                f"Observed processing rate: "
-                f"{latest_event.processing_rate:.2f} parcels/hour. "
-                "The configured warning threshold is 800 parcels/hour."
-            ),
-        },
-        {
-            "name": "Parcel backlog congestion",
-            "description": (
-                "Accumulating parcels may be contributing to "
-                "delays in hub operations."
-            ),
-            "confidence": (
-                0.86 if backlog_problem and processing_problem
-                else 0.60 if backlog_problem
-                else 0.20
-            ),
-            "supported": backlog_problem,
-            "rationale": (
-                f"Observed backlog: {latest_event.backlog} parcels. "
-                "The configured warning threshold is 300 parcels."
-            ),
-        },
-    ]
-
-    hypotheses.sort(
-        key=lambda item: item["confidence"],
-        reverse=True,
-    )
+    hypotheses = evaluate_hypotheses(telemetry)
 
     hypothesis_records = [
         Hypothesis(
@@ -234,8 +178,9 @@ def run_investigation(
         investigation.diagnosis = (
             f"Primary supported hypothesis: {primary['name']}. "
             f"{primary['rationale']} "
-            "This is a telemetry-based hypothesis, not a confirmed "
-            "physical root cause."
+            "The score represents an evidence score, not a calibrated "
+            "probability. This is a telemetry-based hypothesis, not a "
+            "confirmed physical root cause."
         )
         investigation.confidence = primary["confidence"]
     else:
@@ -244,7 +189,7 @@ def run_investigation(
             "any configured root-cause hypothesis. Further evidence "
             "is required."
         )
-        investigation.confidence = 0.20
+        investigation.confidence = 0.0
 
     investigation.status = "completed"
 
