@@ -1,3 +1,4 @@
+﻿
 import {
   lazy,
   Suspense,
@@ -16,11 +17,14 @@ import {
   type InvestigationResponse,
 } from "./services/api";
 
-// Lazy-loaded pages
+// Lazy-loaded pages and investigation graph
 const Overview = lazy(() => import("./pages/Overview"));
 const Incidents = lazy(() => import("./pages/Incidents"));
 const Investigations = lazy(
   () => import("./pages/Investigations")
+);
+const InvestigationGraph = lazy(
+  () => import("./components/InvestigationGraph")
 );
 
 export type Page =
@@ -71,7 +75,6 @@ function getInitialPage(): Page {
   return "overview";
 }
 
-// Loading state for lazy-loaded pages
 function PageLoading() {
   return (
     <section className="investigations-page">
@@ -119,10 +122,8 @@ function App() {
     writeStorage(LAST_PAGE_KEY, page);
   }, [page]);
 
-  // Restore the last investigation.
   useEffect(() => {
     let cancelled = false;
-
     const version = ++reportVersion.current;
 
     async function restoreInvestigation() {
@@ -207,7 +208,6 @@ function App() {
   function handleViewInvestigation(
     report: InvestigationResponse
   ) {
-    // Invalidate older restoration requests.
     reportVersion.current += 1;
 
     setInvestigationReport(report);
@@ -301,7 +301,6 @@ function App() {
         )}
 
         <Suspense fallback={<PageLoading />}>
-
           {page === "overview" && (
             <Overview
               onBusyChange={handleBusyChange}
@@ -399,13 +398,22 @@ function App() {
                   </div>
                 </section>
               ) : (
-                <Investigations
-                  report={investigationReport}
-                />
+                <>
+                  <Investigations
+                    report={investigationReport}
+                  />
+
+                  {investigationReport && (
+                    <InvestigationGraph
+                      investigationId={
+                        investigationReport.id
+                      }
+                    />
+                  )}
+                </>
               )}
             </>
           )}
-
         </Suspense>
       </main>
     </div>
