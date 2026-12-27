@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ApprovalPackageExport from "../components/ApprovalPackageExport";
 
 import {
   ShieldCheck,
@@ -553,6 +554,9 @@ function ApprovalCenter() {
                 />
               </section>
             </div>
+            <ApprovalPackageExport
+            approvalPackage={selectedPackage}
+            />
 
             {/* Human approval decision */}
 

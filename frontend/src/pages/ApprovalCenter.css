@@ -551,3 +551,77 @@
     grid-template-columns: 1fr;
   }
 }
+/* Approval package export */
+
+.approval-export-safety {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  margin: 16px 0;
+  color: #6ee7b7;
+  background: #173329;
+  border: 1px solid #245c48;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.approval-export-safety svg {
+  flex-shrink: 0;
+}
+
+.approval-export-card {
+  min-width: 0;
+  padding: 20px;
+  background: #0f1929;
+  border: 1px solid #34435c;
+  border-radius: 10px;
+  color: #a5b4fc;
+}
+
+.approval-export-card h3 {
+  margin: 12px 0 8px;
+}
+
+.approval-export-card p {
+  margin: 0;
+  color: #94a3b8;
+}
+
+.approval-export-preview {
+  margin-top: 20px;
+}
+
+.approval-export-preview pre {
+  padding: 18px;
+  margin: 12px 0 0;
+  background: #0b1220;
+  color: #cbd5e1;
+  border: 1px solid #34435c;
+  border-radius: 10px;
+
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+
+  max-height: 450px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-export-preview pre:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .approval-export-card {
+    padding: 16px;
+  }
+
+  .approval-export-preview pre {
+    font-size: 11px;
+    max-height: 350px;
+  }
+}
