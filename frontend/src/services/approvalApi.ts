@@ -6,13 +6,17 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? ""
 ).replace(/\/+$/, "");
 
-const APPROVAL_API = `${API_BASE_URL}/api/v1`;
+const APPROVAL_API = `${API_BASE_URL}/api`;
 
 export type ApiApprovalStatus =
   | "PENDING"
   | "APPROVED"
   | "REJECTED"
   | "CHANGES_REQUESTED";
+export type ApiApprovalDecision =
+  | "approved"
+  | "rejected"
+  | "changes_requested";
 
 type PackageId = string | number;
 
@@ -131,7 +135,9 @@ export async function getIncidentApprovalPackages(
 
 export async function recordApprovalDecision(
   packageId: PackageId,
-  payload: Record<string, unknown>
+  payload: {
+    decision: ApiApprovalDecision;
+  } & Record<string, unknown>
 ): Promise<unknown> {
   return approvalRequest(
     `/approval-packages/${encodeId(packageId)}/decisions`,
