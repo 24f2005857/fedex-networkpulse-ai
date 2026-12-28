@@ -1,5 +1,4 @@
-
-from contextlib import asynccontextmanager
+﻿from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -9,6 +8,7 @@ from app.api.routes import (
     incidents,
     investigations,
     simulation,
+    approvals,
 )
 from app.database import (
     Base,
@@ -23,6 +23,8 @@ from app.models import (
     Investigation,
     EvidenceRecord,
     Hypothesis,
+    ApprovalPackage,
+    ApprovalDecisionRecord,
 )
 from app.services.seed import seed_hubs
 
@@ -41,10 +43,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FedEx NetworkPulse AI",
     description=(
-        "Synthetic logistics network monitoring, anomaly detection "
-        "and evidence-based incident investigation prototype."
+        "Synthetic logistics network monitoring, anomaly detection, "
+        "evidence-based incident investigation and human-reviewed "
+        "remediation recommendations."
     ),
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -53,6 +56,7 @@ app.include_router(events.router, prefix="/api")
 app.include_router(incidents.router, prefix="/api")
 app.include_router(simulation.router, prefix="/api")
 app.include_router(investigations.router, prefix="/api")
+app.include_router(approvals.router, prefix="/api")
 
 
 @app.get("/api/health", tags=["System"])
@@ -60,7 +64,7 @@ def health_check():
     return {
         "status": "healthy",
         "service": "FedEx NetworkPulse AI",
-        "version": "0.3.0",
+        "version": "0.4.0",
     }
 
 

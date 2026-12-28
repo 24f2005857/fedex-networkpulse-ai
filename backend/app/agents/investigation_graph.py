@@ -4,7 +4,6 @@ from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
 from app.services.hypothesis_scoring import evaluate_hypotheses
-from app.services.llm_service import generate_diagnosis
 
 
 class InvestigationState(TypedDict, total=False):
@@ -61,32 +60,77 @@ def hypothesis_agent(state: InvestigationState) -> dict:
 
 
 def diagnosis_agent(state: InvestigationState) -> dict:
-    """Generate an evidence-grounded explanation using Ollama."""
+    """
+    Build the authoritative diagnosis from deterministic evidence.
+
+    The scoring engine selects the primary hypothesis. An LLM must
+    not override the selected hypothesis or its confidence.
+    """
 
     hypotheses = state["hypotheses"]
 
-    supported = [
-        item
-        for item in hypotheses
-        if item["supported"]
-    ]
-
-    primary = supported[0] if supported else None
-
-    confidence = (
-        primary["confidence"]
-        if primary is not None
-        else 0.0
+    supported = sorted(
+        [
+            item
+            for item in hypotheses
+            if item.get("supported") is True
+        ],
+        key=lambda item: item.get("confidence", 0.0),
+        reverse=True,
     )
 
-    diagnosis = generate_diagnosis(
-        evidence=state["evidence"],
-        hypotheses=hypotheses,
-        primary_hypothesis=primary,
+    if not supported:
+        return {
+            "diagnosis": (
+                "INCONCLUSIVE: The available telemetry does not support "
+                "any configured root-cause hypothesis. Further evidence "
+                "is required before identifying a likely operational issue."
+            ),
+            "confidence": 0.0,
+        }
+
+    primary = supported[0]
+    confidence = float(primary["confidence"])
+
+    rationale = (
+        primary.get("rationale")
+        or primary.get("reason")
+        or "The available telemetry supports this hypothesis."
+    )
+
+    evidence_summary = "; ".join(
+        f"{item['name']}: {item['observed_value']}"
+        for item in state["evidence"]
+    )
+
+    diagnosis_parts = [
+        f"Primary supported hypothesis: {primary['name']}.",
+        f"Evidence-based rationale: {rationale}",
+        f"Observed telemetry: {evidence_summary}.",
+        (
+            f"Evidence score: {confidence:.2f}. "
+            "This is a heuristic score, not a calibrated probability."
+        ),
+    ]
+
+    other_supported = supported[1:]
+
+    if other_supported:
+        contributing = ", ".join(
+            item["name"] for item in other_supported
+        )
+        diagnosis_parts.append(
+            f"Other supported operational concerns: {contributing}."
+        )
+
+    diagnosis_parts.append(
+        "This is a telemetry-based hypothesis, not a confirmed "
+        "physical root cause. Additional operational evidence is "
+        "required for confirmation."
     )
 
     return {
-        "diagnosis": diagnosis,
+        "diagnosis": " ".join(diagnosis_parts),
         "confidence": confidence,
     }
 
@@ -112,7 +156,7 @@ investigation_graph = build_investigation_graph()
 
 
 def run_ai_investigation(telemetry: dict) -> dict:
-    """Run the complete AI investigation workflow."""
+    """Run the complete investigation workflow."""
 
     required_fields = {
         "scan_success_rate",
