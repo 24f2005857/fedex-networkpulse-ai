@@ -15,6 +15,8 @@ import TelemetryChart from "../components/TelemetryChart";
 import EventTimeline from "../components/EventTimeline";
 import NetworkGraph from "../components/NetworkGraph";
 import SimulationControls from "../components/SimulationControls";
+import AnomalyHistory from "../components/AnomalyHistory";
+import TelemetryInput from "../components/TelemetryInput";
 
 import {
   getHubs,
@@ -45,7 +47,12 @@ function Overview({ onBusyChange }: OverviewProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [mutationBusy, setMutationBusy] = useState(false);
 
+  function handleMutationBusy(busy: boolean) {
+    setMutationBusy(busy);
+    onBusyChange(busy);
+  }
   // Manual refresh
   function refreshDashboard() {
     setLoading(true);
@@ -244,8 +251,14 @@ function Overview({ onBusyChange }: OverviewProps) {
       </section>
       <SimulationControls
         onSimulationComplete={refreshDashboard}
-        onBusyChange={onBusyChange}
-        disabled={loading}
+        onBusyChange={handleMutationBusy}
+        disabled={loading || mutationBusy}
+      />
+      <TelemetryInput
+        hubs={hubs}
+        onTelemetryRecorded={refreshDashboard}
+        onBusyChange={handleMutationBusy}
+        disabled={loading || mutationBusy || Boolean(error)}
       />
 
       {!loading && !error && (
@@ -297,7 +310,10 @@ function Overview({ onBusyChange }: OverviewProps) {
               </section>
             )}
           </section>
-
+          <AnomalyHistory
+            hubs={hubs}
+            refreshKey={refreshKey}
+          />
           {/* Recent incidents */}
           <section
             className="section-block"

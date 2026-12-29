@@ -618,9 +618,9 @@ function Investigations({ report }: InvestigationsProps) {
 
         <div className="diagnosis-cause">
           <span>
-            {investigation.method === "ai"
-              ? "AI-GENERATED DIAGNOSIS"
-              : "RULE-BASED DIAGNOSIS"}
+            {investigation.diagnosis_source === "deterministic"
+              ? "DETERMINISTIC DIAGNOSIS"
+              : "BACKEND DIAGNOSIS"}
           </span>
 
           <h3>
@@ -651,7 +651,99 @@ function Investigations({ report }: InvestigationsProps) {
             aria-label="Overall investigation confidence score"
           />
         </div>
+        <section className="investigation-panel">
+          <div className="investigation-panel-title">
+            <FileText size={20} />
+            <h2>Hybrid Investigation Details</h2>
+          </div>
 
+          <div className="diagnosis-metadata-grid">
+            <div className="diagnosis-metadata-item">
+              <span>Diagnosis Source</span>
+              <strong>
+                {investigation.diagnosis_source
+                  ?.replaceAll("_", " ") ?? "Not reported"}
+              </strong>
+            </div>
+
+            <div className="diagnosis-metadata-item">
+              <span>Ollama Status</span>
+              <strong>
+                {investigation.llm_status
+                  ?.replaceAll("_", " ") ?? "Not reported"}
+              </strong>
+            </div>
+
+            <div className="diagnosis-metadata-item">
+              <span>LLM Model</span>
+              <strong>
+                {investigation.llm_model ?? "Not reported"}
+              </strong>
+            </div>
+          </div>
+
+          {investigation.llm_explanation?.trim() ? (
+            <div className="diagnosis-cause">
+              <span>SUPPLEMENTARY AI EXPLANATION</span>
+
+              <p>{investigation.llm_explanation}</p>
+            </div>
+          ) : (
+            <p className="investigation-note">
+              No supplementary AI explanation was returned.
+            </p>
+          )}
+
+          <p className="investigation-note">
+            AI-generated explanations require human review.
+            They do not replace authoritative findings
+            or establish confirmed physical causation.
+          </p>
+        </section>
+
+        <section className="investigation-panel">
+          <div className="investigation-panel-title">
+            <Clock3 size={20} />
+            <h2>Investigation Audit Trail</h2>
+          </div>
+
+          {!investigation.audit_trail?.length ? (
+            <p className="investigation-note">
+              No audit records were returned by the backend.
+            </p>
+          ) : (
+            <div className="investigation-evidence-list">
+              {investigation.audit_trail.map((record) => (
+                <article
+                  className="investigation-evidence-item"
+                  key={record.id}
+                >
+                  <div className="evidence-meta">
+                    <span>Audit #{record.id}</span>
+                    <span>{formatDate(record.created_at)}</span>
+                  </div>
+
+                  <h3>
+                    {record.event_type.replaceAll("_", " ")}
+                  </h3>
+
+                  <details>
+                    <summary>View event details</summary>
+
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {JSON.stringify(record.details, null, 2)}
+                    </pre>
+                  </details>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
         <div className="diagnosis-evidence-summary">
           <div>
             <Database size={20} />

@@ -1,0 +1,75 @@
+.telemetry-input {
+  margin-top: 24px;
+}
+
+.telemetry-input-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.telemetry-input > p {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.telemetry-input-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.telemetry-input-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.telemetry-input-grid input,
+.telemetry-input-grid select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  padding: 12px;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.telemetry-input-result,
+.telemetry-input-error {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 8px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.telemetry-input-result {
+  background: #172f2b;
+  border: 1px solid #34d399;
+  color: #a7f3d0;
+}
+
+.telemetry-input-error {
+  background: #3b2229;
+  border: 1px solid #f87171;
+  color: #fca5a5;
+}
+
+@media (max-width: 600px) {
+  .telemetry-input-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .telemetry-input form button {
+    width: 100%;
+  }
+}
