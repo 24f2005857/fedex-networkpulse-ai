@@ -1,5 +1,4 @@
-@'
-# FedEx NetworkPulse AI
+﻿# FedEx NetworkPulse AI
 
 ## SortFlow Sentinel
 
@@ -107,4 +106,3 @@ See the [Level 2 QA Report](frontend/docs/LEVEL2_QA.md) for regression testing r
 NetworkPulse AI enables evidence-based operational investigation and structured human decision-making.
 
 **AI recommends. Evidence supports. Humans decide.**
-'@ | Set-Content -Path README.md -Encoding UTF8
