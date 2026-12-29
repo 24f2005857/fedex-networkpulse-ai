@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -47,7 +46,11 @@ def serialize_investigation(
         "method": investigation.method,
         "status": investigation.status,
         "diagnosis": investigation.diagnosis,
+        "llm_explanation": investigation.llm_explanation,
         "confidence": investigation.confidence,
+        "diagnosis_source": investigation.diagnosis_source,
+        "llm_status": investigation.llm_status,
+        "llm_model": investigation.llm_model,
         "created_at": investigation.created_at,
         "evidence": evidence,
         "hypotheses": hypotheses,
@@ -127,9 +130,27 @@ def ai_investigate_incident(
 
         ai_result = run_ai_investigation(telemetry)
 
+        # Authoritative diagnosis remains deterministic.
         investigation.diagnosis = ai_result["diagnosis"]
         investigation.confidence = ai_result["confidence"]
         investigation.status = "completed"
+
+        # Store supplementary LLM output separately.
+        investigation.llm_explanation = ai_result.get(
+            "llm_explanation"
+        )
+
+        investigation.diagnosis_source = (
+            ai_result.get("diagnosis_source")
+            or "deterministic"
+        )
+
+        investigation.llm_status = (
+            ai_result.get("llm_status")
+            or "unavailable_or_invalid"
+        )
+
+        investigation.llm_model = ai_result.get("llm_model")
 
         existing_hypotheses = db.scalars(
             select(Hypothesis).where(

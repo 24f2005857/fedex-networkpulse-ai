@@ -124,3 +124,20 @@ def test_negative_processing_rate_is_rejected():
 
     with pytest.raises(ValueError, match="cannot be negative"):
         evaluate_hypotheses(telemetry)
+
+def test_isolated_backlog_congestion():
+    telemetry = {
+        "scan_success_rate": 98.6,
+        "processing_rate": 1250.0,
+        "backlog": 450,
+    }
+
+    results = evaluate_hypotheses(telemetry)
+
+    supported = [
+        item["name"]
+        for item in results
+        if item["supported"]
+    ]
+
+    assert supported == ["Parcel backlog congestion"]
