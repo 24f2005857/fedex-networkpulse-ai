@@ -1,5 +1,4 @@
-import { useState } from "react";
-import ApprovalPackageExport from "../components/ApprovalPackageExport";
+import { useEffect, useRef, useState } from "react";
 
 import {
   ShieldCheck,
@@ -11,9 +10,25 @@ import {
   XCircle,
   MessageSquare,
   RotateCcw,
+  RefreshCw,
+  Plus,
 } from "lucide-react";
 
 import { mockApprovals } from "../data/mockApprovals";
+import ApprovalPackageExport from "../components/ApprovalPackageExport";
+
+import {
+  getIncidents,
+  type Incident,
+} from "../services/api";
+
+import {
+  generateApprovalPackage,
+  getIncidentApprovalPackages,
+  getApprovalPackage,
+  getApprovalHistory,
+  recordApprovalDecision,
+} from "../services/approvalApi";
 
 import type {
   ApprovalPackage,
@@ -22,6 +37,12 @@ import type {
 } from "../types/approval";
 
 import "./ApprovalCenter.css";
+
+type ApprovalMode = "backend" | "mock";
+
+interface ApprovalCenterProps {
+  onBusyChange: (busy: boolean) => void;
+}
 
 const statusLabels: Record<ApprovalStatus, string> = {
   pending: "Pending",
@@ -43,6 +64,12 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleString();
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Unable to complete the operation.";
 }
 
 function StatusBadge({
@@ -69,14 +96,78 @@ function PlanList({ items }: { items: string[] }) {
   );
 }
 
-function ApprovalCenter() {
+function BulletList({ items }: { items: string[] }) {
+  return (
+    <ul className="approval-bullet-list">
+      {items.map((item, index) => (
+        <li key={`${index}-${item}`}>
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ApprovalCenter({
+  onBusyChange,
+}: ApprovalCenterProps) {
+  const [mode, setMode] =
+    useState<ApprovalMode>("backend");
+
+  const [incidents, setIncidents] =
+    useState<Incident[]>([]);
+
+  const [incidentId, setIncidentId] =
+    useState<number | null>(null);
+
+  const [investigationId, setInvestigationId] =
+    useState("");
+
   const [packages, setPackages] =
-    useState<ApprovalPackage[]>(createMockPackages);
+    useState<ApprovalPackage[]>([]);
 
   const [selectedId, setSelectedId] =
-    useState<string | null>(
-      mockApprovals[0]?.id ?? null
-    );
+    useState<string | null>(null);
+
+  const [backendDetail, setBackendDetail] =
+    useState<ApprovalPackage | null>(null);
+
+  const [incidentsLoadedKey, setIncidentsLoadedKey] =
+  useState<number | null>(null);
+
+  const [packagesLoadedKey, setPackagesLoadedKey] =
+    useState<string | null>(null);
+
+  const [detailLoadedKey, setDetailLoadedKey] =
+    useState<string | null>(null);
+
+  const [incidentError, setIncidentError] =
+    useState("");
+
+  const [listError, setListError] = useState("");
+  const [detailError, setDetailError] = useState("");
+  const [mutationError, setMutationError] = useState("");
+
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const loadingIncidents =
+  mode === "backend" &&
+  incidentsLoadedKey !== refreshKey;
+
+  const loadingPackages =
+    mode === "backend" &&
+    incidentId !== null &&
+    packagesLoadedKey !== `${incidentId}:${refreshKey}`;
+
+  const loadingDetail =
+    mode === "backend" &&
+    incidentId !== null &&
+    selectedId !== null &&
+    detailLoadedKey !==
+      `${incidentId}:${selectedId}:${refreshKey}`;
+
+  const [busy, setBusy] = useState(false);
+  const requestLock = useRef(false);
 
   const [reviewer, setReviewer] = useState("");
   const [comment, setComment] = useState("");
@@ -87,8 +178,26 @@ function ApprovalCenter() {
   const [notice, setNotice] = useState("");
 
   const selectedPackage =
-    packages.find((item) => item.id === selectedId) ??
-    null;
+    mode === "mock"
+      ? packages.find(
+          (item) => item.id === selectedId
+        ) ?? null
+      : backendDetail?.id === selectedId &&
+          backendDetail?.incidentId === incidentId
+        ? backendDetail
+        : null;
+
+  const canReview =
+    selectedPackage?.status === "pending" ||
+    selectedPackage?.status === "changes_requested";
+
+  const validReviewer =
+    reviewer.trim().length > 0 &&
+    reviewer.trim().length <= 150;
+
+  const validComment =
+    comment.trim().length > 0 &&
+    comment.trim().length <= 2000;
 
   const pendingCount = packages.filter(
     (item) => item.status === "pending"
@@ -106,67 +215,430 @@ function ApprovalCenter() {
     (item) => item.status === "changes_requested"
   ).length;
 
-  function selectPackage(id: string) {
-    setSelectedId(id);
+  // Load real incidents.
+
+  useEffect(() => {
+  if (mode !== "backend") return;
+
+  let active = true;
+
+  getIncidents()
+    .then((result) => {
+      if (!active) return;
+
+      setIncidents(result);
+      setIncidentError("");
+
+      setIncidentId((current) =>
+        result.some((item) => item.id === current)
+          ? current
+          : result[0]?.id ?? null
+      );
+
+      if (result.length === 0) {
+        setPackages([]);
+        setSelectedId(null);
+        setBackendDetail(null);
+      }
+    })
+    .catch((error: unknown) => {
+      if (!active) return;
+
+      setIncidents([]);
+      setIncidentId(null);
+      setPackages([]);
+      setSelectedId(null);
+      setBackendDetail(null);
+
+      setIncidentError(errorMessage(error));
+    })
+    .finally(() => {
+      if (active) {
+        setIncidentsLoadedKey(refreshKey);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [mode, refreshKey]);
+
+  // Load approval packages for the selected incident.
+
+  useEffect(() => {
+  if (
+    mode !== "backend" ||
+    incidentId === null
+  ) {
+    return;
+  }
+
+  const controller = new AbortController();
+
+  const requestKey =
+    `${incidentId}:${refreshKey}`;
+
+  getIncidentApprovalPackages(
+    incidentId,
+    controller.signal
+  )
+    .then((result) => {
+      if (controller.signal.aborted) return;
+
+      setPackages(result);
+      setListError("");
+
+      setSelectedId((current) =>
+        result.some((item) => item.id === current)
+          ? current
+          : result[0]?.id ?? null
+      );
+    })
+    .catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+
+      setPackages([]);
+      setSelectedId(null);
+      setBackendDetail(null);
+      setListError(errorMessage(error));
+    })
+    .finally(() => {
+      if (!controller.signal.aborted) {
+        setPackagesLoadedKey(requestKey);
+      }
+    });
+
+    return () => controller.abort();
+  }, [mode, incidentId, refreshKey]);
+
+  // Load authoritative package details and history.
+
+  useEffect(() => {
+  if (
+    mode !== "backend" ||
+    selectedId === null ||
+    incidentId === null
+  ) {
+    return;
+  }
+
+  const controller = new AbortController();
+
+  const requestKey =
+    `${incidentId}:${selectedId}:${refreshKey}`;
+
+  Promise.all([
+    getApprovalPackage(
+      selectedId,
+      controller.signal
+    ),
+    getApprovalHistory(
+      selectedId,
+      controller.signal
+    ),
+  ])
+    .then(([data, history]) => {
+      if (controller.signal.aborted) return;
+
+      if (data.incidentId !== incidentId) {
+        throw new Error(
+          "Package does not belong to the selected incident."
+        );
+      }
+
+      const latestDecision =
+        history[history.length - 1];
+
+      if (
+        (data.status === "pending" &&
+          history.length > 0) ||
+        (data.status !== "pending" &&
+          latestDecision?.decision !== data.status)
+      ) {
+        throw new Error(
+          "Package status and approval history differ. Refresh and try again."
+        );
+      }
+
+      setBackendDetail({
+        ...data,
+        approvalHistory: history,
+      });
+
+      setDetailError("");
+    })
+    .catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+
+      setBackendDetail(null);
+      setDetailError(errorMessage(error));
+    })
+    .finally(() => {
+      if (!controller.signal.aborted) {
+        setDetailLoadedKey(requestKey);
+      }
+    });
+
+  return () => controller.abort();
+  }, [
+    mode,
+    selectedId,
+    incidentId,
+    refreshKey,
+  ]);
+
+  function clearDecisionForm() {
     setPendingDecision(null);
     setComment("");
     setNotice("");
+    setMutationError("");
+  }
+
+  function changeMode(nextMode: ApprovalMode) {
+    if (
+      requestLock.current ||
+      nextMode === mode
+    ) {
+      return;
+    }
+
+    setMode(nextMode);
+    clearDecisionForm();
+    setReviewer("");
+    setBackendDetail(null);
+    setIncidentError("");
+    setListError("");
+    setDetailError("");
+    setIncidents([]);
+    setIncidentId(null);
+    setInvestigationId("");
+
+    setIncidentsLoadedKey(null);
+    setPackagesLoadedKey(null);
+    setDetailLoadedKey(null);
+    if (nextMode === "mock") {
+      const demo = createMockPackages();
+
+      setPackages(demo);
+      setSelectedId(demo[0]?.id ?? null);
+    } else {
+      setPackages([]);
+      setSelectedId(null);
+    }
+  }
+
+  function selectIncident(value: string) {
+    if (requestLock.current) return;
+
+    const nextId = Number(value);
+
+    setIncidentId(
+      Number.isInteger(nextId) && nextId > 0
+        ? nextId
+        : null
+    );
+
+    setPackages([]);
+    setSelectedId(null);
+    setBackendDetail(null);
+    setInvestigationId("");
+    setListError("");
+    setDetailError("");
+    setPackagesLoadedKey(null);
+    setDetailLoadedKey(null);
+    clearDecisionForm();
+  }
+
+  function selectPackage(id: string) {
+    if (
+      requestLock.current ||
+      id === selectedId
+    ) {
+      return;
+    }
+
+    setSelectedId(id);
+    setBackendDetail(null);
+    setDetailLoadedKey(null);
+    setDetailError("");
+
+    clearDecisionForm();
+  }
+  function refreshBackend() {
+    setBackendDetail(null);
+
+    setIncidentError("");
+    setListError("");
+    setDetailError("");
+
+    setRefreshKey((current) => current + 1);
   }
 
   function resetDemo() {
-    setPackages(createMockPackages());
-    setSelectedId(mockApprovals[0]?.id ?? null);
+    if (mode !== "mock") return;
+
+    const demo = createMockPackages();
+
+    setPackages(demo);
+    setSelectedId(demo[0]?.id ?? null);
     setReviewer("");
-    setComment("");
-    setPendingDecision(null);
+    clearDecisionForm();
     setNotice("Mock approval data has been reset.");
   }
 
-  function recordDecision() {
+  function setOperationBusy(value: boolean) {
+    requestLock.current = value;
+    setBusy(value);
+    onBusyChange(value);
+  }
+
+  async function handleGeneratePackage() {
+    if (
+      mode !== "backend" ||
+      incidentId === null ||
+      requestLock.current ||
+      loadingPackages
+    ) {
+      return;
+    }
+
+    const requestedInvestigation =
+      investigationId.trim() === ""
+        ? undefined
+        : Number(investigationId);
+
+    if (
+      requestedInvestigation !== undefined &&
+      (
+        !Number.isInteger(requestedInvestigation) ||
+        requestedInvestigation <= 0
+      )
+    ) {
+      setMutationError(
+        "Enter a valid positive investigation ID."
+      );
+      return;
+    }
+
+    setOperationBusy(true);
+    clearDecisionForm();
+
+    try {
+      const result = await generateApprovalPackage(
+        incidentId,
+        requestedInvestigation === undefined
+          ? {}
+          : {
+              investigationId:
+                requestedInvestigation,
+            }
+      );
+
+      setSelectedId(result.id);
+      setNotice(
+        "Approval package generated successfully. Human review is required."
+      );
+    } catch (error: unknown) {
+      setMutationError(errorMessage(error));
+    } finally {
+      refreshBackend();
+      setOperationBusy(false);
+    }
+  }
+
+  async function handleRecordDecision() {
     if (
       !selectedPackage ||
-      selectedPackage.status !== "pending" ||
+      !canReview ||
       !pendingDecision ||
-      !reviewer.trim() ||
-      !comment.trim()
+      !validReviewer ||
+      !validComment ||
+      requestLock.current ||
+      (
+        mode === "backend" &&
+        (loadingPackages || loadingDetail)
+      )
     ) {
+      return;
+    }
+
+    if (
+      selectedPackage.requiresHumanApproval !== true ||
+      selectedPackage.executionEnabled !== false
+    ) {
+      setMutationError(
+        "Required safety guarantees are missing."
+      );
       return;
     }
 
     const packageId = selectedPackage.id;
     const decision = pendingDecision;
-    const timestamp = new Date().toISOString();
 
-    const historyEntry = {
-      id: crypto.randomUUID(),
-      decision,
-      reviewer: reviewer.trim(),
-      comment: comment.trim(),
-      timestamp,
-    };
+    setMutationError("");
 
-    setPackages((current) =>
-      current.map((item) =>
-        item.id === packageId &&
-        item.status === "pending"
-          ? {
-              ...item,
-              status: decision,
-              approvalHistory: [
-                ...item.approvalHistory,
-                historyEntry,
-              ],
-            }
-          : item
-      )
-    );
+    // Mock decisions never call the backend.
 
-    setNotice(
-      `Mock decision recorded: ${statusLabels[decision]}. No remediation was executed.`
-    );
+    if (mode === "mock") {
+      const entry = {
+        id: crypto.randomUUID(),
+        decision,
+        reviewer: reviewer.trim(),
+        comment: comment.trim(),
+        timestamp: new Date().toISOString(),
+      };
 
-    setPendingDecision(null);
-    setComment("");
+      setPackages((current) =>
+        current.map((item) =>
+          item.id === packageId
+            ? {
+                ...item,
+                status: decision,
+                approvalHistory: [
+                  ...item.approvalHistory,
+                  entry,
+                ],
+              }
+            : item
+        )
+      );
+
+      setPendingDecision(null);
+      setComment("");
+
+      setNotice(
+        `Mock decision recorded: ${statusLabels[decision]}. No remediation was executed.`
+      );
+
+      return;
+    }
+
+    // Backend decisions only record the human decision.
+
+    setOperationBusy(true);
+    setNotice("");
+
+    try {
+      await recordApprovalDecision(packageId, {
+        decision,
+        reviewer: reviewer.trim(),
+        comment: comment.trim(),
+      });
+
+      setPendingDecision(null);
+      setComment("");
+
+      setNotice(
+        `Human decision recorded: ${statusLabels[decision]}. No remediation was executed by this application.`
+      );
+    } catch (error: unknown) {
+      setMutationError(
+        `${errorMessage(error)} Check the refreshed package status before trying again.`
+      );
+    } finally {
+      refreshBackend();
+      setOperationBusy(false);
+    }
   }
 
   return (
@@ -177,6 +649,7 @@ function ApprovalCenter() {
       <header className="approval-page-header">
         <div>
           <h1>Approval Center</h1>
+
           <p>
             Review remediation recommendations and
             record human decisions.
@@ -184,30 +657,191 @@ function ApprovalCenter() {
         </div>
 
         <span className="demo-label">
-          MOCK APPROVAL DATA
+          {mode === "backend"
+            ? "BACKEND SYNTHETIC DATA"
+            : "MOCK APPROVAL DATA"}
         </span>
       </header>
 
-      {/* Mandatory safety notice */}
+      {/* Backend and mock modes */}
+
+      <div className="approval-mode-toolbar">
+        <button
+          type="button"
+          className={`approval-button secondary ${
+            mode === "backend"
+              ? "mode-active"
+              : ""
+          }`}
+          aria-pressed={mode === "backend"}
+          disabled={busy}
+          onClick={() => changeMode("backend")}
+        >
+          Backend Mode
+        </button>
+
+        <button
+          type="button"
+          className={`approval-button secondary ${
+            mode === "mock"
+              ? "mode-active"
+              : ""
+          }`}
+          aria-pressed={mode === "mock"}
+          disabled={busy}
+          onClick={() => changeMode("mock")}
+        >
+          Mock Mode
+        </button>
+      </div>
 
       <div className="approval-safety-banner">
         <ShieldCheck size={25} />
 
         <div>
           <h3>Mandatory Human Approval Gate</h3>
+
           <p>
-            AI is read-only. Approval decisions do not
-            execute remediation or modify operational
-            systems.
+            AI is read-only. Approval records human
+            decisions only. Remediation execution
+            remains disabled.
           </p>
+
           <small>
-            Demo decisions are local and reset when
-            this page is unmounted or refreshed.
+            {mode === "mock"
+              ? "Mock decisions are local, unauthenticated and reset when the page is left or refreshed."
+              : "Decisions are persisted by the backend. Reviewer names are self-reported, not authenticated."}
           </small>
         </div>
       </div>
 
-      {/* Approval summary */}
+      {/* Backend incident selection */}
+
+      {mode === "backend" && (
+        <section className="approval-panel approval-controls">
+          <h2>Generate Approval Package</h2>
+
+          <label htmlFor="approval-incident">
+            Select Incident
+          </label>
+
+          <select
+            id="approval-incident"
+            value={incidentId ?? ""}
+            disabled={busy || loadingIncidents}
+            onChange={(event) =>
+              selectIncident(event.target.value)
+            }
+          >
+            <option value="">
+              Select an incident
+            </option>
+
+            {incidents.map((item) => (
+              <option
+                key={item.id}
+                value={item.id}
+              >
+                #{item.id} - {item.title}
+                {" "}({item.hub_code})
+              </option>
+            ))}
+          </select>
+
+          {loadingIncidents && (
+            <p role="status">Loading incidents...</p>
+          )}
+
+          {!loadingIncidents &&
+            !incidentError &&
+            incidents.length === 0 && (
+              <p>
+                No incidents available. Run a simulation
+                and complete an investigation first.
+              </p>
+            )}
+
+          <label htmlFor="approval-investigation">
+            Investigation ID (optional)
+          </label>
+
+          <input
+            id="approval-investigation"
+            type="number"
+            min="1"
+            step="1"
+            value={investigationId}
+            disabled={busy}
+            onChange={(event) =>
+              setInvestigationId(event.target.value)
+            }
+            placeholder="Enter an existing investigation ID"
+          />
+
+          <p>
+            Complete an investigation before generating
+            a package. Leave the ID blank to let the
+            backend select an investigation.
+          </p>
+
+          <div className="approval-actions">
+            <button
+              type="button"
+              className="approval-button approve"
+              disabled={
+                incidentId === null ||
+                busy ||
+                loadingIncidents ||
+                loadingPackages
+              }
+              onClick={handleGeneratePackage}
+            >
+              <Plus size={17} />
+              {busy
+                ? "Operation in progress..."
+                : "Generate Package"}
+            </button>
+
+            <button
+              type="button"
+              className="approval-button secondary"
+              disabled={busy}
+              onClick={refreshBackend}
+            >
+              <RefreshCw size={16} />
+              Refresh
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Errors and operation feedback */}
+
+      {[
+        incidentError,
+        listError,
+        detailError,
+        mutationError,
+      ].filter(Boolean).map((message, index) => (
+        <div
+          key={`${index}-${message}`}
+          className="error-message"
+          role="alert"
+        >
+          {message}
+        </div>
+      ))}
+
+      {notice && (
+        <div
+          className="approval-notice"
+          role="status"
+        >
+          {notice}
+        </div>
+      )}
+
+      {/* Package summary */}
 
       <div className="approval-summary-grid">
         <div className="approval-summary-card pending">
@@ -235,34 +869,31 @@ function ApprovalCenter() {
         </div>
       </div>
 
-      {/* Status feedback */}
-
-      {notice && (
-        <div className="approval-notice" role="status">
-          {notice}
-        </div>
-      )}
-
       <div className="approval-toolbar">
         <h2>Approval Packages</h2>
 
-        <button
-          type="button"
-          className="approval-button secondary"
-          onClick={resetDemo}
-        >
-          <RotateCcw size={16} />
-          Reset Mock Demo
-        </button>
+        {mode === "mock" && (
+          <button
+            type="button"
+            className="approval-button secondary"
+            onClick={resetDemo}
+          >
+            <RotateCcw size={16} />
+            Reset Mock Demo
+          </button>
+        )}
       </div>
 
       <div className="approval-workspace">
-
-        {/* Approval package list */}
-
         <aside className="approval-package-list">
-          {packages.length === 0 ? (
-            <p>No approval packages available.</p>
+          {mode === "backend" && loadingPackages ? (
+            <p role="status">
+              Loading approval packages...
+            </p>
+          ) : packages.length === 0 ? (
+            <div className="approval-panel">
+              <p>No approval packages available.</p>
+            </div>
           ) : (
             packages.map((item) => (
               <button
@@ -274,6 +905,7 @@ function ApprovalCenter() {
                     : ""
                 }`}
                 aria-pressed={item.id === selectedId}
+                disabled={busy}
                 onClick={() => selectPackage(item.id)}
               >
                 <span className="approval-package-id">
@@ -290,17 +922,27 @@ function ApprovalCenter() {
           )}
         </aside>
 
-        {/* Selected approval package */}
-
-        {!selectedPackage ? (
+        {mode === "backend" && loadingDetail ? (
+          <div className="approval-panel" role="status">
+            <h2>Loading Approval Package</h2>
+            <p>
+              Retrieving package details and decision
+              history...
+            </p>
+          </div>
+        ) : !selectedPackage ? (
           <div className="approval-panel">
             <h2>No Approval Package Selected</h2>
-            <p>Select a package to review its details.</p>
+
+            <p>
+              Select an existing package or generate
+              a new recommendation package.
+            </p>
           </div>
         ) : (
           <div className="approval-detail-content">
 
-            {/* Incident information */}
+            {/* Package overview */}
 
             <section className="approval-panel">
               <div className="approval-panel-heading">
@@ -334,9 +976,7 @@ function ApprovalCenter() {
 
                 <div>
                   <span>Hub</span>
-                  <strong>
-                    {selectedPackage.hubCode}
-                  </strong>
+                  <strong>{selectedPackage.hubCode}</strong>
                 </div>
 
                 <div>
@@ -364,10 +1004,7 @@ function ApprovalCenter() {
               </div>
 
               <div className="approval-highlight">
-                <span>
-                  Primary Supported Hypothesis
-                </span>
-
+                <span>Primary Supported Hypothesis</span>
                 <h3>
                   {selectedPackage.primaryHypothesis}
                 </h3>
@@ -394,8 +1031,9 @@ function ApprovalCenter() {
               />
 
               <p className="approval-muted">
-                This score is not a calibrated probability
-                or confirmation of a physical root cause.
+                Evidence scores are not calibrated
+                probabilities. Physical causation has
+                not been confirmed.
               </p>
             </section>
 
@@ -407,44 +1045,57 @@ function ApprovalCenter() {
                 <h2>Supporting Evidence</h2>
               </div>
 
-              <div className="approval-table-wrapper">
-                <table className="approval-table">
-                  <thead>
-                    <tr>
-                      <th>Metric</th>
-                      <th>Observed</th>
-                      <th>Threshold</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
+              {selectedPackage.evidence.length === 0 ? (
+                <p>No linked evidence available.</p>
+              ) : (
+                <div className="approval-table-wrapper">
+                  <table className="approval-table">
+                    <thead>
+                      <tr>
+                        <th>Metric</th>
+                        <th>Observed</th>
+                        <th>Threshold</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
 
-                  <tbody>
-                    {selectedPackage.evidence.map(
-                      (item) => (
-                        <tr key={item.metric}>
-                          <td>{item.metric}</td>
-                          <td>{item.observedValue}</td>
-                          <td>{item.threshold}</td>
+                    <tbody>
+                      {selectedPackage.evidence.map(
+                        (item, index) => (
+                          <tr key={`${index}-${item.metric}`}>
+                            <td>
+                              {item.metric}
 
-                          <td>
-                            <span
-                              className={
-                                item.breached
-                                  ? "approval-breached"
-                                  : "approval-normal"
-                              }
-                            >
-                              {item.breached
-                                ? "Breached"
-                                : "Normal"}
-                            </span>
-                          </td>
-                        </tr>
-                      )
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                              {item.evidenceRecordId != null && (
+                                <small className="approval-evidence-reference">
+                                  Evidence #{item.evidenceRecordId}
+                                </small>
+                              )}
+                            </td>
+
+                            <td>{item.observedValue}</td>
+                            <td>{item.threshold}</td>
+
+                            <td>
+                              <span
+                                className={
+                                  item.breached
+                                    ? "approval-breached"
+                                    : "approval-normal"
+                                }
+                              >
+                                {item.breached
+                                  ? "Breached"
+                                  : "Normal"}
+                              </span>
+                            </td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
 
             {/* Recommendation */}
@@ -471,7 +1122,6 @@ function ApprovalCenter() {
             {/* Risk and impact */}
 
             <div className="approval-two-column">
-
               <section className="approval-panel">
                 <div className="approval-section-title">
                   <AlertTriangle size={20} />
@@ -487,13 +1137,9 @@ function ApprovalCenter() {
 
                 <p>{selectedPackage.risk.description}</p>
 
-                <ul className="approval-bullet-list">
-                  {selectedPackage.risk.factors.map(
-                    (item) => (
-                      <li key={item}>{item}</li>
-                    )
-                  )}
-                </ul>
+                <BulletList
+                  items={selectedPackage.risk.factors}
+                />
               </section>
 
               <section className="approval-panel">
@@ -502,31 +1148,20 @@ function ApprovalCenter() {
                   <h2>Impact Assessment</h2>
                 </div>
 
-                <p>
-                  {selectedPackage.impact.description}
-                </p>
+                <p>{selectedPackage.impact.description}</p>
 
                 <h3>Affected Areas</h3>
 
-                <ul className="approval-bullet-list">
-                  {selectedPackage.impact.affectedAreas.map(
-                    (item) => (
-                      <li key={item}>{item}</li>
-                    )
-                  )}
-                </ul>
+                <BulletList
+                  items={selectedPackage.impact.affectedAreas}
+                />
 
                 <h3>Potential Benefits</h3>
 
-                <ul className="approval-bullet-list">
-                  {selectedPackage.impact.expectedBenefits.map(
-                    (item) => (
-                      <li key={item}>{item}</li>
-                    )
-                  )}
-                </ul>
+                <BulletList
+                  items={selectedPackage.impact.expectedBenefits}
+                />
               </section>
-
             </div>
 
             {/* Validation and rollback */}
@@ -554,11 +1189,16 @@ function ApprovalCenter() {
                 />
               </section>
             </div>
+
+            {/* Package exports */}
+
             <ApprovalPackageExport
-            approvalPackage={selectedPackage}
+              key={`${mode}-${selectedPackage.id}-${selectedPackage.status}-${selectedPackage.approvalHistory.length}-${refreshKey}`}
+              approvalPackage={selectedPackage}
+              mode={mode}
             />
 
-            {/* Human approval decision */}
+            {/* Human decision */}
 
             <section className="approval-panel approval-decision-panel">
               <div className="approval-section-title">
@@ -567,26 +1207,31 @@ function ApprovalCenter() {
               </div>
 
               <div className="approval-execution-notice">
-                <strong>Remediation execution disabled</strong>
+                <strong>
+                  Remediation execution disabled
+                </strong>
+
                 <p>
-                  Recording approval does not authorize this
-                  application to execute operational changes.
+                  Recording approval does not execute
+                  operational changes.
                 </p>
               </div>
 
-              {selectedPackage.status === "pending" ? (
+              {canReview ? (
                 <>
                   <label htmlFor="approval-reviewer">
-                    Mock reviewer name
+                    Reviewer name
                   </label>
 
                   <input
                     id="approval-reviewer"
                     value={reviewer}
-                    placeholder="Enter reviewer name"
+                    maxLength={150}
+                    disabled={busy}
                     onChange={(event) =>
                       setReviewer(event.target.value)
                     }
+                    placeholder="Enter reviewer name"
                   />
 
                   <label htmlFor="approval-comment">
@@ -596,22 +1241,26 @@ function ApprovalCenter() {
                   <textarea
                     id="approval-comment"
                     rows={4}
+                    maxLength={2000}
                     value={comment}
-                    placeholder="Explain your decision..."
+                    disabled={busy}
                     onChange={(event) =>
                       setComment(event.target.value)
                     }
+                    placeholder="Explain your decision..."
                   />
 
                   <p className="approval-muted">
                     Reviewer name and comment are required.
-                    This mock does not authenticate engineers.
+                    Reviewer identity is not authenticated
+                    by this prototype.
                   </p>
 
                   <div className="approval-actions">
                     <button
                       type="button"
                       className="approval-button approve"
+                      disabled={busy}
                       onClick={() =>
                         setPendingDecision("approved")
                       }
@@ -623,6 +1272,7 @@ function ApprovalCenter() {
                     <button
                       type="button"
                       className="approval-button reject"
+                      disabled={busy}
                       onClick={() =>
                         setPendingDecision("rejected")
                       }
@@ -634,6 +1284,7 @@ function ApprovalCenter() {
                     <button
                       type="button"
                       className="approval-button changes"
+                      disabled={busy}
                       onClick={() =>
                         setPendingDecision(
                           "changes_requested"
@@ -653,8 +1304,8 @@ function ApprovalCenter() {
                       </strong>
 
                       <p>
-                        This records a mock human decision
-                        only. No recommendation is executed.
+                        This action records the human
+                        decision only.
                       </p>
 
                       <div className="approval-actions">
@@ -662,17 +1313,28 @@ function ApprovalCenter() {
                           type="button"
                           className="approval-button approve"
                           disabled={
-                            !reviewer.trim() ||
-                            !comment.trim()
+                            busy ||
+                            !validReviewer ||
+                            !validComment ||
+                            (
+                              mode === "backend" &&
+                              (
+                                loadingPackages ||
+                                loadingDetail
+                              )
+                            )
                           }
-                          onClick={recordDecision}
+                          onClick={handleRecordDecision}
                         >
-                          Record Decision
+                          {busy
+                            ? "Recording..."
+                            : "Record Decision"}
                         </button>
 
                         <button
                           type="button"
                           className="approval-button secondary"
+                          disabled={busy}
                           onClick={() =>
                             setPendingDecision(null)
                           }
@@ -690,8 +1352,9 @@ function ApprovalCenter() {
                   />
 
                   <p>
-                    A mock decision has already been
-                    recorded for this package.
+                    This package has a final decision.
+                    Generate a new package if another
+                    review is required.
                   </p>
                 </div>
               )}
@@ -705,10 +1368,14 @@ function ApprovalCenter() {
                 <h2>Approval History</h2>
               </div>
 
+              <p className="approval-muted">
+                {mode === "backend"
+                  ? "Decision history retrieved from the backend."
+                  : "Local mock decision history."}
+              </p>
+
               {selectedPackage.approvalHistory.length === 0 ? (
-                <p className="approval-muted">
-                  No human decisions recorded yet.
-                </p>
+                <p>No human decisions recorded yet.</p>
               ) : (
                 selectedPackage.approvalHistory.map(
                   (entry) => (
@@ -717,7 +1384,9 @@ function ApprovalCenter() {
                       key={entry.id}
                     >
                       <StatusBadge status={entry.decision} />
+
                       <h3>{entry.reviewer}</h3>
+
                       <p>{entry.comment}</p>
 
                       <small>

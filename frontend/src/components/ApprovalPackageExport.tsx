@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   FileJson,
@@ -7,20 +7,20 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import {
+  getApprovalPackageExport,
+} from "../services/approvalApi";
+
 import type {
   ApprovalPackage,
 } from "../types/approval";
 
+type ExportFormat = "json" | "text";
+type ExportAction = "preview" | "download";
+
 interface ApprovalPackageExportProps {
   approvalPackage: ApprovalPackage;
-}
-
-function formatStatus(status: string) {
-  return status
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) =>
-      letter.toUpperCase()
-    );
+  mode: "backend" | "mock";
 }
 
 function formatList(items: string[]) {
@@ -29,7 +29,7 @@ function formatList(items: string[]) {
     .join("\n");
 }
 
-function createHumanReadablePackage(
+function createMockTextPackage(
   data: ApprovalPackage
 ) {
   const evidence = data.evidence
@@ -37,74 +37,63 @@ function createHumanReadablePackage(
       (item) =>
         `- ${item.metric}: ${item.observedValue}
   Threshold: ${item.threshold}
-  Status: ${item.breached ? "Breached" : "Normal"}`
+  Breached: ${item.breached}`
     )
     .join("\n");
 
   const history =
-    data.approvalHistory.length > 0
-      ? data.approvalHistory
+    data.approvalHistory.length === 0
+      ? "No decisions recorded."
+      : data.approvalHistory
           .map(
             (item) =>
-              `Decision: ${formatStatus(item.decision)}
+              `Decision: ${item.decision}
 Reviewer: ${item.reviewer}
 Comment: ${item.comment}
 Timestamp: ${item.timestamp}`
           )
-          .join("\n\n")
-      : "No human decisions recorded.";
+          .join("\n\n");
 
   return `NETWORKPULSE AI
-REMEDIATION APPROVAL PACKAGE
+MOCK APPROVAL PACKAGE
 =====================================
 
-DATA SOURCE: FRONTEND MOCK DATA
+Data source: Frontend mock data
 
 Package ID: ${data.id}
 Incident ID: ${data.incidentId}
 Investigation ID: ${data.investigationId}
-Incident: ${data.title}
 Hub: ${data.hubCode}
-Method: ${formatStatus(data.method)}
-Status: ${formatStatus(data.status)}
+Method: ${data.method}
+Status: ${data.status}
 Created: ${data.createdAt}
 
-1. INVESTIGATION DIAGNOSIS
+DIAGNOSIS
 -------------------------------------
 ${data.diagnosis}
 
-Primary supported hypothesis:
-${data.primaryHypothesis}
+Primary hypothesis: ${data.primaryHypothesis}
+Heuristic evidence score: ${(data.evidenceScore * 100).toFixed(2)}%
 
-Heuristic evidence score:
-${(data.evidenceScore * 100).toFixed(2)}%
-
-The evidence score is not a calibrated probability.
-Physical root causation has not been confirmed.
-
-2. SUPPORTING EVIDENCE
+SUPPORTING EVIDENCE
 -------------------------------------
 ${evidence}
 
-3. REMEDIATION RECOMMENDATION
+RECOMMENDATION
 -------------------------------------
 ${data.recommendation.title}
-
 ${data.recommendation.description}
 
-Recommended steps:
 ${formatList(data.recommendation.steps)}
 
-4. RISK ASSESSMENT
+RISK ASSESSMENT
 -------------------------------------
-Risk level: ${data.risk.level.toUpperCase()}
-
+Level: ${data.risk.level}
 ${data.risk.description}
 
-Risk factors:
 ${formatList(data.risk.factors)}
 
-5. IMPACT ASSESSMENT
+IMPACT ASSESSMENT
 -------------------------------------
 ${data.impact.description}
 
@@ -114,30 +103,28 @@ ${formatList(data.impact.affectedAreas)}
 Potential benefits:
 ${formatList(data.impact.expectedBenefits)}
 
-6. VALIDATION PLAN
+VALIDATION PLAN
 -------------------------------------
 ${formatList(data.validationPlan)}
 
-7. ROLLBACK PLAN
+ROLLBACK PLAN
 -------------------------------------
 ${formatList(data.rollbackPlan)}
 
-8. HUMAN APPROVAL HISTORY
+APPROVAL HISTORY
 -------------------------------------
 ${history}
 
-9. SAFETY AND APPROVAL REQUIREMENTS
+SAFETY AND LIMITATIONS
 -------------------------------------
 Human approval required: Yes
 Remediation execution enabled: No
 
-AI is read-only.
-This application records recommendations and decisions.
-It does not execute remediation.
-
-This is a synthetic mock approval package.
+Physical root causation is not confirmed.
+Evidence scores are not calibrated probabilities.
 Reviewer identities are not authenticated.
-No physical operational changes have been executed.
+
+This is mock data. No remediation is executed.
 `;
 }
 
@@ -151,7 +138,6 @@ function downloadFile(
   });
 
   const url = URL.createObjectURL(blob);
-
   const link = document.createElement("a");
 
   link.href = url;
@@ -169,41 +155,123 @@ function downloadFile(
 
 function ApprovalPackageExport({
   approvalPackage,
+  mode,
 }: ApprovalPackageExportProps) {
-  const [preview, setPreview] =
-    useState<"json" | "text" | null>(null);
+  const [preview, setPreview] = useState<{
+    format: ExportFormat;
+    content: string;
+  } | null>(null);
 
-  const jsonContent = JSON.stringify(
-    {
-      dataSource: "frontend_mock",
-      ...approvalPackage,
-    },
-    null,
-    2
-  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const textContent =
-    createHumanReadablePackage(approvalPackage);
+  const requestRef =
+    useRef<AbortController | null>(null);
 
-  const filename = approvalPackage.id.replace(
-    /[^a-zA-Z0-9_-]/g,
-    "_"
-  );
+  useEffect(() => {
+    return () => {
+      requestRef.current?.abort();
+    };
+  }, []);
 
-  function downloadJSON() {
-    downloadFile(
-      jsonContent,
-      `${filename}-approval-package.json`,
-      "application/json"
-    );
-  }
+  async function handleExport(
+    format: ExportFormat,
+    action: ExportAction
+  ) {
+    if (requestRef.current) return;
 
-  function downloadText() {
-    downloadFile(
-      textContent,
-      `${filename}-approval-package.txt`,
-      "text/plain;charset=utf-8"
-    );
+    if (
+      action === "preview" &&
+      preview?.format === format
+    ) {
+      setPreview(null);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    requestRef.current = controller;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      let content: string;
+
+      if (mode === "backend") {
+        // Download the actual backend export.
+
+        if (format === "json") {
+          const result =
+            await getApprovalPackageExport(
+              approvalPackage.id,
+              "json",
+              controller.signal
+            );
+
+          content = JSON.stringify(result, null, 2);
+        } else {
+          content =
+            await getApprovalPackageExport(
+              approvalPackage.id,
+              "text",
+              controller.signal
+            );
+        }
+      } else {
+        // Clearly labelled mock export.
+
+        content =
+          format === "json"
+            ? JSON.stringify(
+                {
+                  dataSource: "frontend_mock",
+                  ...approvalPackage,
+                },
+                null,
+                2
+              )
+            : createMockTextPackage(approvalPackage);
+      }
+
+      if (controller.signal.aborted) return;
+
+      if (action === "preview") {
+        setPreview({
+          format,
+          content,
+        });
+      } else {
+        const safeId = approvalPackage.id.replace(
+          /[^a-zA-Z0-9_-]/g,
+          "_"
+        );
+
+        downloadFile(
+          content,
+          `approval-${safeId}.${format === "json" ? "json" : "txt"}`,
+          format === "json"
+            ? "application/json"
+            : "text/plain;charset=utf-8"
+        );
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+
+      setPreview(null);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to export the approval package."
+      );
+    } finally {
+      requestRef.current = null;
+
+      if (!controller.signal.aborted) {
+        setBusy(false);
+      }
+    }
   }
 
   return (
@@ -214,10 +282,9 @@ function ApprovalPackageExport({
       </div>
 
       <p>
-        Review or download the complete mock approval
-        package, including evidence, recommendations,
-        risk assessment, validation, rollback plans
-        and recorded human decisions.
+        {mode === "backend"
+          ? "Review and download the authoritative backend-generated package."
+          : "Review and download the synthetic mock package."}
       </p>
 
       <div className="approval-export-safety">
@@ -228,28 +295,38 @@ function ApprovalPackageExport({
         </span>
       </div>
 
+      {error && (
+        <div
+          className="error-message"
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
+
+      {busy && (
+        <p role="status">
+          Preparing approval package...
+        </p>
+      )}
+
       <div className="approval-two-column">
         <div className="approval-export-card">
           <FileJson size={26} />
-
           <h3>JSON Approval Package</h3>
-
-          <p>
-            Structured data for technical review.
-          </p>
+          <p>Structured technical data.</p>
 
           <div className="approval-actions">
             <button
               type="button"
               className="approval-button secondary"
-              aria-expanded={preview === "json"}
+              disabled={busy}
+              aria-expanded={preview?.format === "json"}
               onClick={() =>
-                setPreview(
-                  preview === "json" ? null : "json"
-                )
+                handleExport("json", "preview")
               }
             >
-              {preview === "json"
+              {preview?.format === "json"
                 ? "Hide JSON"
                 : "View JSON"}
             </button>
@@ -257,7 +334,10 @@ function ApprovalPackageExport({
             <button
               type="button"
               className="approval-button secondary"
-              onClick={downloadJSON}
+              disabled={busy}
+              onClick={() =>
+                handleExport("json", "download")
+              }
             >
               <Download size={16} />
               Download JSON
@@ -267,25 +347,20 @@ function ApprovalPackageExport({
 
         <div className="approval-export-card">
           <FileText size={26} />
-
           <h3>Human-Readable Package</h3>
-
-          <p>
-            Formatted report for engineers and reviewers.
-          </p>
+          <p>Formatted engineer review report.</p>
 
           <div className="approval-actions">
             <button
               type="button"
               className="approval-button secondary"
-              aria-expanded={preview === "text"}
+              disabled={busy}
+              aria-expanded={preview?.format === "text"}
               onClick={() =>
-                setPreview(
-                  preview === "text" ? null : "text"
-                )
+                handleExport("text", "preview")
               }
             >
-              {preview === "text"
+              {preview?.format === "text"
                 ? "Hide Report"
                 : "View Report"}
             </button>
@@ -293,7 +368,10 @@ function ApprovalPackageExport({
             <button
               type="button"
               className="approval-button secondary"
-              onClick={downloadText}
+              disabled={busy}
+              onClick={() =>
+                handleExport("text", "download")
+              }
             >
               <Download size={16} />
               Download Report
@@ -305,15 +383,13 @@ function ApprovalPackageExport({
       {preview && (
         <div className="approval-export-preview">
           <h3>
-            {preview === "json"
+            {preview.format === "json"
               ? "JSON Package Preview"
               : "Human-Readable Package Preview"}
           </h3>
 
           <pre tabIndex={0}>
-            {preview === "json"
-              ? jsonContent
-              : textContent}
+            {preview.content}
           </pre>
         </div>
       )}

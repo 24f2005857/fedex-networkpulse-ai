@@ -420,7 +420,9 @@ function App() {
             </>
           )}
           {page === "approvals" && (
-            <ApprovalCenter />
+            <ApprovalCenter
+              onBusyChange={handleBusyChange}
+            />
           )}
         </Suspense>
       </main>

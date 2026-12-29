@@ -16,6 +16,7 @@ export interface ApprovalEvidence {
   observedValue: string;
   threshold: string;
   breached: boolean;
+  evidenceRecordId?: number | null;
 }
 
 export interface ApprovalHistory {
@@ -66,4 +67,19 @@ export interface ApprovalPackage {
 
   requiresHumanApproval: true;
   executionEnabled: false;
+}
+export interface ApprovalPackageCreateRequest {
+  investigationId?: number | null;
+}
+
+export interface ApprovalDecisionRequest {
+  decision: ApprovalDecision;
+  reviewer: string;
+  comment: string;
+}
+
+export interface ApprovalDecisionResponse
+  extends ApprovalHistory {
+  packageId: string;
+  packageStatus: ApprovalDecision;
 }

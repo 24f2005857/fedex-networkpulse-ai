@@ -625,3 +625,72 @@
     max-height: 350px;
   }
 }
+/* Backend integration controls */
+
+.approval-mode-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.approval-button.mode-active {
+  color: #ffffff;
+  background: #3730a3;
+  border-color: #a5b4fc;
+}
+
+.approval-controls label {
+  display: block;
+  margin: 18px 0 8px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.approval-controls select,
+.approval-controls input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #0f1929;
+  color: #e2e8f0;
+  border: 1px solid #34435c;
+  border-radius: 8px;
+  padding: 12px;
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+.approval-controls select:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 3px;
+}
+
+.approval-package-id {
+  overflow-wrap: anywhere;
+}
+
+.approval-evidence-reference {
+  display: block;
+  margin-top: 5px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.approval-package-card:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .approval-mode-toolbar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .approval-mode-toolbar .approval-button {
+    padding: 10px;
+    font-size: 12px;
+  }
+}
