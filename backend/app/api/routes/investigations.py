@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,10 +9,14 @@ from app.models import (
     Hypothesis,
     Incident,
     Investigation,
+    InvestigationAuditRecord,
     TelemetryEvent,
 )
 from app.schemas.investigation import InvestigationResponse
-from app.services.investigation import run_investigation
+from app.services.investigation import (
+    record_investigation_audit,
+    run_investigation,
+)
 from app.services.causal_graph import build_causal_graph
 from app.agents.investigation_graph import run_ai_investigation
 
@@ -39,6 +44,18 @@ def serialize_investigation(
         .order_by(Hypothesis.confidence.desc())
     ).all()
 
+    audit_trail = db.scalars(
+        select(InvestigationAuditRecord)
+        .where(
+            InvestigationAuditRecord.investigation_id
+            == investigation.id
+        )
+        .order_by(
+            InvestigationAuditRecord.created_at,
+            InvestigationAuditRecord.id,
+        )
+    ).all()
+
     return {
         "id": investigation.id,
         "incident_id": investigation.incident_id,
@@ -54,6 +71,7 @@ def serialize_investigation(
         "created_at": investigation.created_at,
         "evidence": evidence,
         "hypotheses": hypotheses,
+        "audit_trail": audit_trail,
     }
 
 
@@ -130,12 +148,10 @@ def ai_investigate_incident(
 
         ai_result = run_ai_investigation(telemetry)
 
-        # Authoritative diagnosis remains deterministic.
         investigation.diagnosis = ai_result["diagnosis"]
         investigation.confidence = ai_result["confidence"]
         investigation.status = "completed"
 
-        # Store supplementary LLM output separately.
         investigation.llm_explanation = ai_result.get(
             "llm_explanation"
         )
@@ -170,6 +186,52 @@ def ai_investigate_incident(
                 hypothesis.confidence = result["confidence"]
                 hypothesis.is_supported = result["supported"]
                 hypothesis.rationale = result["reason"]
+
+        supported_hypotheses = [
+            item
+            for item in ai_result["hypotheses"]
+            if item.get("supported") is True
+        ]
+
+        supported_hypotheses.sort(
+            key=lambda item: item.get("confidence", 0.0),
+            reverse=True,
+        )
+
+        primary_hypothesis = (
+            supported_hypotheses[0]["name"]
+            if supported_hypotheses
+            else None
+        )
+
+        record_investigation_audit(
+            db,
+            investigation.id,
+            "ai_diagnosis_finalized",
+            {
+                "diagnosis_source": investigation.diagnosis_source,
+                "primary_hypothesis": primary_hypothesis,
+                "confidence_score": investigation.confidence,
+                "confidence_interpretation": (
+                    "heuristic_score_not_calibrated_probability"
+                ),
+                "physical_root_cause_confirmed": False,
+            },
+        )
+
+        record_investigation_audit(
+            db,
+            investigation.id,
+            "llm_execution_completed",
+            {
+                "llm_status": investigation.llm_status,
+                "llm_model": investigation.llm_model,
+                "supplementary_explanation_available": (
+                    investigation.llm_explanation is not None
+                ),
+                "authoritative_diagnosis_modified_by_llm": False,
+            },
+        )
 
         db.commit()
         db.refresh(investigation)
