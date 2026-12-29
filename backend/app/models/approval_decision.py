@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     CheckConstraint,
@@ -13,17 +13,19 @@ from app.database import Base
 
 
 class ApprovalDecisionRecord(Base):
-    __tablename__ = "approval_decisions"
+    __tablename__ = "approval_decision_records"
 
     __table_args__ = (
         CheckConstraint(
-            "decision IN ('approved', 'rejected', 'changes_requested')",
-            name="ck_approval_decision_value",
+            "decision IN "
+            "('approved', 'rejected', 'changes_requested')",
+            name="ck_approval_decision",
         ),
     )
 
     id: Mapped[str] = mapped_column(
-        String(36), primary_key=True
+        String(36),
+        primary_key=True,
     )
 
     package_id: Mapped[str] = mapped_column(
@@ -51,4 +53,5 @@ class ApprovalDecisionRecord(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
+        index=True,
     )

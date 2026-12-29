@@ -23,7 +23,6 @@ def generate_telemetry(
     db: Session,
     scenario_name: str,
 ) -> tuple[int, int]:
-
     hubs = db.scalars(
         select(Hub).order_by(Hub.id)
     ).all()
@@ -53,17 +52,20 @@ def generate_telemetry(
 
         generated_events += 1
 
-        incident_key = f"SCANNING_FAILURE:{hub.hub_code}"
-
-        previous_incident = db.scalar(
-            select(Incident).where(
-                Incident.incident_key == incident_key
-            )
+        previous_incident_ids = set(
+            db.scalars(
+                select(Incident.id).where(
+                    Incident.hub_id == hub.id
+                )
+            ).all()
         )
 
         incident = evaluate_telemetry(db, hub, event)
 
-        if incident is not None and previous_incident is None:
+        if (
+            incident is not None
+            and incident.id not in previous_incident_ids
+        ):
             incidents_created += 1
 
     db.commit()

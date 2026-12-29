@@ -1,4 +1,3 @@
-
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -25,8 +24,9 @@ class Base(DeclarativeBase):
 
 def migrate_sqlite_schema():
     """
-    Safely add new investigation columns to an existing SQLite database.
-    Existing investigation history is preserved.
+    Safely migrate existing SQLite tables.
+
+    Existing investigation records and history are preserved.
     """
 
     if engine.dialect.name != "sqlite":
@@ -43,27 +43,40 @@ def migrate_sqlite_schema():
             for column in inspector.get_columns("investigations")
         }
 
-        if "telemetry_event_id" not in columns:
-            connection.execute(
-                text(
-                    """
-                    ALTER TABLE investigations
-                    ADD COLUMN telemetry_event_id INTEGER
-                    REFERENCES telemetry_events(id)
-                    """
-                )
-            )
+        migrations = {
+            "telemetry_event_id": """
+                ALTER TABLE investigations
+                ADD COLUMN telemetry_event_id INTEGER
+                REFERENCES telemetry_events(id)
+            """,
+            "method": """
+                ALTER TABLE investigations
+                ADD COLUMN method VARCHAR(20)
+                NOT NULL DEFAULT 'standard'
+            """,
+            "diagnosis_source": """
+                ALTER TABLE investigations
+                ADD COLUMN diagnosis_source VARCHAR(50)
+                NOT NULL DEFAULT 'deterministic'
+            """,
+            "llm_status": """
+                ALTER TABLE investigations
+                ADD COLUMN llm_status VARCHAR(40)
+                NOT NULL DEFAULT 'not_used'
+            """,
+            "llm_model": """
+                ALTER TABLE investigations
+                ADD COLUMN llm_model VARCHAR(100)
+            """,
+            "llm_explanation": """
+                ALTER TABLE investigations
+                ADD COLUMN llm_explanation TEXT
+            """,
+        }
 
-        if "method" not in columns:
-            connection.execute(
-                text(
-                    """
-                    ALTER TABLE investigations
-                    ADD COLUMN method VARCHAR(20)
-                    NOT NULL DEFAULT 'standard'
-                    """
-                )
-            )
+        for column_name, migration_sql in migrations.items():
+            if column_name not in columns:
+                connection.execute(text(migration_sql))
 
         connection.execute(
             text(
