@@ -1,11 +1,7 @@
-
+import math
 from typing import Any
 
-from app.services.anomaly_detection import (
-    SCAN_SUCCESS_THRESHOLD,
-    PROCESSING_RATE_THRESHOLD,
-    BACKLOG_THRESHOLD,
-)
+from app.services.causal_graph import METRIC_DEFINITIONS
 
 
 # Evidence-score weights. These are engineering heuristics,
@@ -50,6 +46,13 @@ HYPOTHESIS_DEFINITIONS = [
 ]
 
 
+DEVIATION_RANGES = {
+    "scan_success_rate": SCAN_DEVIATION_RANGE,
+    "processing_rate": PROCESSING_DEVIATION_RANGE,
+    "backlog": BACKLOG_DEVIATION_RANGE,
+}
+
+
 def clamp(value: float) -> float:
     """Keep a numeric score within the range 0.0 to 1.0."""
     return max(0.0, min(1.0, value))
@@ -67,19 +70,23 @@ def indicator_severity(
     configured normalisation range.
     """
 
-    if metric == "scan_success_rate":
-        deviation = SCAN_SUCCESS_THRESHOLD - value
-        return clamp(deviation / SCAN_DEVIATION_RANGE)
+    if metric not in METRIC_DEFINITIONS:
+        raise ValueError(f"Unsupported telemetry metric: {metric}")
 
-    if metric == "processing_rate":
-        deviation = PROCESSING_RATE_THRESHOLD - value
-        return clamp(deviation / PROCESSING_DEVIATION_RANGE)
+    definition = METRIC_DEFINITIONS[metric]
+    threshold = float(definition["threshold"])
+    direction = definition["direction"]
 
-    if metric == "backlog":
-        deviation = value - BACKLOG_THRESHOLD
-        return clamp(deviation / BACKLOG_DEVIATION_RANGE)
+    if direction == "below":
+        deviation = threshold - value
+    elif direction == "above":
+        deviation = value - threshold
+    else:
+        raise ValueError(
+            f"Unsupported threshold direction for {metric}: {direction}"
+        )
 
-    raise ValueError(f"Unsupported telemetry metric: {metric}")
+    return clamp(deviation / DEVIATION_RANGES[metric])
 
 
 def primary_threshold_breached(
@@ -88,16 +95,22 @@ def primary_threshold_breached(
 ) -> bool:
     """Determine whether the hypothesis's primary indicator is abnormal."""
 
-    if metric == "scan_success_rate":
-        return value < SCAN_SUCCESS_THRESHOLD
+    if metric not in METRIC_DEFINITIONS:
+        raise ValueError(f"Unsupported telemetry metric: {metric}")
 
-    if metric == "processing_rate":
-        return value < PROCESSING_RATE_THRESHOLD
+    definition = METRIC_DEFINITIONS[metric]
+    threshold = float(definition["threshold"])
 
-    if metric == "backlog":
-        return value > BACKLOG_THRESHOLD
+    if definition["direction"] == "below":
+        return value < threshold
 
-    raise ValueError(f"Unsupported telemetry metric: {metric}")
+    if definition["direction"] == "above":
+        return value > threshold
+
+    raise ValueError(
+        f"Unsupported threshold direction for {metric}: "
+        f"{definition['direction']}"
+    )
 
 
 def evaluate_hypotheses(
@@ -110,11 +123,7 @@ def evaluate_hypotheses(
     It must not be interpreted as a statistical probability.
     """
 
-    required_fields = {
-        "scan_success_rate",
-        "processing_rate",
-        "backlog",
-    }
+    required_fields = set(METRIC_DEFINITIONS)
 
     if not isinstance(telemetry, dict):
         raise ValueError("Telemetry must be a dictionary.")
@@ -129,17 +138,13 @@ def evaluate_hypotheses(
 
     try:
         values = {
-            "scan_success_rate": float(telemetry["scan_success_rate"]),
-            "processing_rate": float(telemetry["processing_rate"]),
-            "backlog": float(telemetry["backlog"]),
+            metric: float(telemetry[metric])
+            for metric in required_fields
         }
     except (TypeError, ValueError) as error:
         raise ValueError("Telemetry values must be numeric.") from error
 
-    if not all(
-        __import__("math").isfinite(value)
-        for value in values.values()
-    ):
+    if not all(math.isfinite(value) for value in values.values()):
         raise ValueError("Telemetry values must be finite.")
 
     if not 0 <= values["scan_success_rate"] <= 100:
@@ -152,7 +157,6 @@ def evaluate_hypotheses(
 
     for definition in HYPOTHESIS_DEFINITIONS:
         primary_metric = definition["primary"]
-
         primary_value = values[primary_metric]
 
         primary_severity = indicator_severity(

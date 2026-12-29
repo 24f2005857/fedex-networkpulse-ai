@@ -1,6 +1,4 @@
-
 from typing import Any
-
 
 METRIC_DEFINITIONS = {
     "scan_success_rate": {
@@ -23,7 +21,6 @@ METRIC_DEFINITIONS = {
     },
 }
 
-
 HYPOTHESIS_METRICS = {
     "Scanning system degradation": {
         "primary": "scan_success_rate",
@@ -39,6 +36,18 @@ HYPOTHESIS_METRICS = {
     },
 }
 
+def _is_breached(metric: str, value: Any) -> bool:
+    definition = METRIC_DEFINITIONS[metric]
+    numeric_value = float(value)
+    threshold = float(definition["threshold"])
+
+    if definition["direction"] == "below":
+        return numeric_value < threshold
+
+    if definition["direction"] == "above":
+        return numeric_value > threshold
+
+    return False
 
 def build_causal_graph(
     telemetry: dict[str, Any],
@@ -77,7 +86,11 @@ def build_causal_graph(
     nodes.append({
         "id": event_node_id,
         "type": "telemetry_event",
-        "label": f"Telemetry Event {event_id}" if event_id is not None else "Source Telemetry",
+        "label": (
+            f"Telemetry Event {event_id}"
+            if event_id is not None
+            else "Source Telemetry"
+        ),
         "details": "Observed operational telemetry snapshot.",
     })
 
@@ -102,11 +115,7 @@ def build_causal_graph(
 
     for metric, definition in METRIC_DEFINITIONS.items():
         value = float(telemetry[metric])
-
-        if definition["direction"] == "below":
-            breached = value < definition["threshold"]
-        else:
-            breached = value > definition["threshold"]
+        breached = _is_breached(metric, value)
 
         metric_node_id = f"metric-{metric}"
         metric_node_ids[metric] = metric_node_id
@@ -171,20 +180,7 @@ def build_causal_graph(
                 "confirmed": False,
                 "evidence_status": (
                     "abnormal"
-                    if (
-                        (
-                            metric == "scan_success_rate"
-                            and float(telemetry[metric]) < 90.0
-                        )
-                        or (
-                            metric == "processing_rate"
-                            and float(telemetry[metric]) < 800.0
-                        )
-                        or (
-                            metric == "backlog"
-                            and float(telemetry[metric]) > 300.0
-                        )
-                    )
+                    if _is_breached(metric, telemetry[metric])
                     else "within_threshold"
                 ),
             })

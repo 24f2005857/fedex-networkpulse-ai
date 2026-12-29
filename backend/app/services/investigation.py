@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -7,9 +6,28 @@ from app.models import (
     Hypothesis,
     Incident,
     Investigation,
+    InvestigationAuditRecord,
     TelemetryEvent,
 )
 from app.services.hypothesis_scoring import evaluate_hypotheses
+
+
+def record_investigation_audit(
+    db: Session,
+    investigation_id: int,
+    event_type: str,
+    details: dict,
+) -> InvestigationAuditRecord:
+    """Append a structured audit event to an investigation."""
+
+    record = InvestigationAuditRecord(
+        investigation_id=investigation_id,
+        event_type=event_type,
+        details=details,
+    )
+
+    db.add(record)
+    return record
 
 
 def run_investigation(
@@ -24,22 +42,35 @@ def run_investigation(
     latest_event = None
 
     if incident.latest_event_id is not None:
-        latest_event = db.get(
+        candidate = db.get(
             TelemetryEvent,
             incident.latest_event_id,
         )
 
+        if (
+            candidate is not None
+            and candidate.hub_id == incident.hub_id
+            and candidate.is_anomaly
+        ):
+            latest_event = candidate
+
     if latest_event is None:
         latest_event = db.scalar(
             select(TelemetryEvent)
-            .where(TelemetryEvent.hub_id == incident.hub_id)
-            .order_by(TelemetryEvent.timestamp.desc())
+            .where(
+                TelemetryEvent.hub_id == incident.hub_id,
+                TelemetryEvent.is_anomaly.is_(True),
+            )
+            .order_by(
+                TelemetryEvent.timestamp.desc(),
+                TelemetryEvent.id.desc(),
+            )
             .limit(1)
         )
 
     if latest_event is None:
         raise ValueError(
-            "No telemetry events are available for this incident."
+            "No anomalous telemetry events are available for this incident."
         )
 
     historical_events = db.scalars(
@@ -48,8 +79,12 @@ def run_investigation(
             TelemetryEvent.hub_id == incident.hub_id,
             TelemetryEvent.id != latest_event.id,
             TelemetryEvent.is_anomaly.is_(False),
+            TelemetryEvent.timestamp <= latest_event.timestamp,
         )
-        .order_by(TelemetryEvent.timestamp.desc())
+        .order_by(
+            TelemetryEvent.timestamp.desc(),
+            TelemetryEvent.id.desc(),
+        )
         .limit(20)
     ).all()
 
@@ -82,6 +117,28 @@ def run_investigation(
 
     db.add(investigation)
     db.flush()
+
+    record_investigation_audit(
+        db,
+        investigation.id,
+        "investigation_started",
+        {
+            "incident_id": incident.id,
+            "method": method,
+        },
+    )
+
+    record_investigation_audit(
+        db,
+        investigation.id,
+        "telemetry_selected",
+        {
+            "telemetry_event_id": latest_event.id,
+            "hub_id": incident.hub_id,
+            "is_anomaly": latest_event.is_anomaly,
+            "historical_baseline_events_used": len(historical_events),
+        },
+    )
 
     evidence_items = [
         EvidenceRecord(
@@ -145,6 +202,23 @@ def run_investigation(
         ])
 
     db.add_all(evidence_items)
+    db.flush()
+
+    record_investigation_audit(
+        db,
+        investigation.id,
+        "evidence_collected",
+        {
+            "evidence_record_ids": [
+                item.id for item in evidence_items
+            ],
+            "evidence_types": [
+                item.evidence_type for item in evidence_items
+            ],
+            "source_telemetry_event_id": latest_event.id,
+            "historical_baseline_events_used": len(historical_events),
+        },
+    )
 
     telemetry = {
         "scan_success_rate": latest_event.scan_success_rate,
@@ -167,9 +241,28 @@ def run_investigation(
     ]
 
     db.add_all(hypothesis_records)
+    db.flush()
+
+    record_investigation_audit(
+        db,
+        investigation.id,
+        "hypotheses_scored",
+        {
+            "hypotheses": [
+                {
+                    "name": item["name"],
+                    "confidence": item["confidence"],
+                    "supported": item["supported"],
+                }
+                for item in hypotheses
+            ],
+            "scoring_method": "deterministic_heuristic",
+        },
+    )
 
     supported = [
-        item for item in hypotheses if item["supported"]
+        item for item in hypotheses
+        if item["supported"]
     ]
 
     if supported:
@@ -182,22 +275,51 @@ def run_investigation(
             "probability. This is a telemetry-based hypothesis, not a "
             "confirmed physical root cause."
         )
+
         investigation.confidence = primary["confidence"]
+        primary_hypothesis = primary["name"]
+
     else:
         investigation.diagnosis = (
             "INCONCLUSIVE: The available telemetry does not support "
             "any configured root-cause hypothesis. Further evidence "
             "is required."
         )
+
         investigation.confidence = 0.0
+        primary_hypothesis = None
 
     investigation.status = "completed"
+
+    record_investigation_audit(
+        db,
+        investigation.id,
+        "diagnosis_established",
+        {
+            "diagnosis_source": "deterministic",
+            "primary_hypothesis": primary_hypothesis,
+            "confidence_score": investigation.confidence,
+            "confidence_interpretation": (
+                "heuristic_score_not_calibrated_probability"
+            ),
+            "physical_root_cause_confirmed": False,
+        },
+    )
+
+    record_investigation_audit(
+        db,
+        investigation.id,
+        "investigation_completed",
+        {
+            "status": investigation.status,
+            "method": method,
+        },
+    )
 
     if commit:
         db.commit()
         db.refresh(investigation)
     else:
-        # Keep all changes inside the caller's transaction.
         db.flush()
 
     return investigation

@@ -20,3 +20,11 @@ class TelemetryReading(BaseModel):
     scan_success_rate: float = Field(ge=0, le=100)
     processing_rate: float = Field(ge=0)
     backlog: int = Field(ge=0)
+
+
+class TelemetryIngestionResponse(BaseModel):
+    event: TelemetryResponse
+    anomaly_detected: bool
+    incident_created: bool
+    incident_id: int | None
+    message: str
