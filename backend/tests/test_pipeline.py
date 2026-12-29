@@ -328,7 +328,7 @@ def test_investigation_without_telemetry_raises_error():
             run_investigation(db, incident)
             assert False, "Expected ValueError was not raised."
         except ValueError as error:
-            assert "No telemetry events" in str(error)
+            assert "No anomalous telemetry events are available for this incident." in str(error)
 
         count = db.scalar(
             select(func.count(Investigation.id))
