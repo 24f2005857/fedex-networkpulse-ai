@@ -1,11 +1,11 @@
-# NetworkPulse AI - Level 2 Final Integration and QA Report
+﻿# NetworkPulse AI - Level 2 Final Integration and QA Report
 
 Date: 29 December 2026
 Prepared by: Nithya (Member 2)
 Team Leader: Harish
 Branch: feature/approval-api-integration
-Integration commit: 0fb43c0
-Backend commit: fcf2677
+Integration commit: b21e0b2
+Backend commit: bd15bde
 
 ## 1. Project Overview
 
@@ -67,9 +67,9 @@ and synthetic operational data.
 
 | Validation | Result |
 |---|---|
-| Backend pytest | 37 passed, 1 failed |
-| Backend test duration | 24.75 seconds |
-| Backend pass rate | 97.37% |
+| Backend pytest | 38 passed, 0 failed |
+| Backend test duration | 21.50 seconds |
+| Backend pass rate | 100% |
 | Frontend lint | 0 warnings, 0 errors |
 | Frontend files checked | 30 |
 | Production build | Passed |
@@ -80,23 +80,14 @@ and synthetic operational data.
 An earlier integrated baseline passed all 32 backend tests.
 The latest expanded regression suite contains 38 tests.
 
-## 5. Known Regression Test Issue
+## 5. Resolved Regression Test Issue
 
-Test:
-test_investigation_without_telemetry_raises_error
+The missing telemetry investigation test assertion was
+corrected by the backend owner in commit bd15bde.
 
-Location:
-backend/tests/test_pipeline.py, line 331.
+The complete regression suite was rerun successfully.
 
-The test expects the error text "No telemetry events".
-
-The updated backend raises:
-"No anomalous telemetry events are available for this incident."
-
-The expected ValueError is raised correctly, but the
-message assertion fails.
-
-This issue requires backend-owner review.
+Final result: 38 passed, 0 failed in 21.50 seconds.
 
 ## 6. Demonstration Scenario
 
@@ -200,13 +191,16 @@ These checks do not constitute a complete security audit.
 
 ## 10. Final Assessment
 
-The main Level 2 backend API workflow has been demonstrated
+The main Level 2 backend API workflow has been verified
 successfully using synthetic logistics data.
 
-Frontend lint and production build passed.
+All 38 backend regression tests passed.
+Frontend lint completed with zero warnings and errors.
+The frontend production build passed.
 
-Final submission remains subject to resolution of the
-remaining backend regression assertion, team review and
-completion of the final live demonstration.
+The previously identified regression test issue is resolved.
+
+The integrated prototype is ready for final team review
+and live demonstration.
 
 AI recommends. Evidence supports. Humans decide.

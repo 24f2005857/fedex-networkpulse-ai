@@ -1,44 +1,11 @@
-# React + TypeScript + Vite
-
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+@'
 # FedEx NetworkPulse AI
 
 ## SortFlow Sentinel
 
 IITM FedEx SMART Center Hackathon - Level 2
 
-An intelligent logistics monitoring, evidence-based
-investigation and human-controlled remediation
-recommendation prototype.
+An intelligent logistics monitoring, evidence-based investigation and human-controlled remediation recommendation prototype.
 
 ## Team
 
@@ -47,113 +14,64 @@ recommendation prototype.
 | Harish | Team Leader - Backend and AI Engineering |
 | Nithya | Member 2 - Frontend, Approval Center and QA |
 
-## Problem Statement
-
-Operational disruptions in logistics hubs can affect
-parcel scanning, processing throughput and parcel backlog.
-
-NetworkPulse AI helps identify abnormal conditions,
-investigate potential causes and prepare structured
-recommendations for human review.
-
 ## Key Features
 
-- Operational dashboard and logistics hub visualization.
-- Synthetic telemetry ingestion.
-- Threshold-based anomaly detection.
-- Incident management and anomaly history.
-- Standard and hybrid AI investigation.
-- Deterministic hypothesis scoring.
-- Supplementary Ollama explanation.
-- Investigation audit trail.
-- Evidence relationship graph.
-- Remediation recommendations.
-- Risk and impact assessment.
-- Validation and rollback plans.
-- Mandatory human approval.
-- JSON and human-readable text exports.
-- Responsive frontend.
+- Operational dashboard and telemetry ingestion
+- Anomaly detection and incident management
+- Anomaly event history
+- Standard and hybrid AI investigation
+- Evidence-based hypothesis scoring
+- Investigation audit trail
+- Evidence relationship graph
+- Remediation recommendations
+- Risk and impact assessment
+- Validation and rollback plans
+- Human approval workflow
+- Approval history and JSON/text exports
+- Responsive frontend
 
 ## Level 2 Workflow
 
-Synthetic Telemetry
--> Anomaly Detection
--> Incident Creation or Update
--> Evidence Collection
--> Hypothesis Scoring
--> Investigation
--> Remediation Recommendation
--> Human Approval Decision
+Telemetry -> Anomaly Detection -> Incident Management -> Investigation -> Evidence and Hypotheses -> Remediation Recommendation -> Human Approval
 
-The workflow stops at the recorded human decision.
-Remediation execution is disabled.
+The system stops at the recorded human decision. Remediation execution is disabled.
 
 ## Technology Stack
 
-### Frontend
+Frontend: React, TypeScript, Vite, Recharts, Lucide React.
 
-- React
-- TypeScript
-- Vite
-- Recharts
-- Lucide React
-- CSS
-
-### Backend
-
-- Python
-- FastAPI
-- SQLAlchemy
-- SQLite
-- LangGraph
-- Ollama
-- Qwen2.5 1.5B
+Backend: Python, FastAPI, SQLAlchemy, SQLite, LangGraph, Ollama and Qwen2.5 1.5B.
 
 ## Running the Application
 
 ### Backend
 
-Install the backend dependencies in a Python virtual
-environment according to the backend requirements.
+Install the backend dependencies in a Python virtual environment.
 
 From the backend directory:
 
-```bash
-python -m uvicorn app.main:app --reload --port 8000
-```
+    python -m uvicorn app.main:app --reload --port 8000
 
-Backend API:
-http://127.0.0.1:8000
-
-API documentation:
-http://127.0.0.1:8000/docs
+API documentation: http://127.0.0.1:8000/docs
 
 ### Frontend
 
 From the frontend directory:
 
-```bash
-npm install
-npm run dev
-```
+    npm install
+    npm run dev
 
-Application:
-http://localhost:5173
+Application: http://localhost:5173
 
-### Local AI Model
+### Local AI
 
-Ollama is used for supplementary AI explanations.
+    ollama pull qwen2.5:1.5b
 
-```bash
-ollama pull qwen2.5:1.5b
-```
-
-Ensure the Ollama service is running before performing
-an AI-assisted investigation.
+Ensure Ollama is running before using AI-assisted investigation.
 
 ## Application Screenshots
 
-### Operational Dashboard
+### Dashboard
 
 ![Dashboard](frontend/docs/screenshots/level2-final/01-dashboard.png)
 
@@ -169,35 +87,24 @@ an AI-assisted investigation.
 
 ![Approval Center](frontend/docs/screenshots/level2-final/07-approval-center.png)
 
-## Testing
+## Testing and Documentation
 
-Latest validation as of 29 December 2026:
-
-- Backend: 37 of 38 automated tests passed.
-- One backend error-message assertion requires review.
-- Frontend lint: 0 warnings and 0 errors.
-- Production build: successful.
-- Approval decisions, history and exports verified.
-- Unsafe package flags detected: 0.
-
-See the complete
-[Level 2 QA Report](frontend/docs/LEVEL2_QA.md).
+See the [Level 2 QA Report](frontend/docs/LEVEL2_QA.md) for regression testing results, integration testing, safety checks and screenshot evidence.
 
 ## Safety and Limitations
 
-- Uses synthetic logistics data.
-- Not connected to FedEx internal infrastructure.
-- Hypothesis scores are heuristic evidence scores.
+- Uses synthetic logistics data only.
+- Not connected to FedEx internal systems.
+- Hypothesis scores are heuristic, not calibrated probabilities.
 - Physical root causation is not confirmed.
-- Supplementary LLM output requires factual review.
+- Supplementary LLM explanations require factual review.
 - Reviewer identity is not authenticated in this prototype.
 - Human approval is mandatory.
-- Approval does not execute remediation.
+- Remediation execution is disabled.
 
 ## Conclusion
 
-NetworkPulse AI supports informed operational decisions
-through explainable investigation, structured
-recommendations and human oversight.
+NetworkPulse AI enables evidence-based operational investigation and structured human decision-making.
 
 **AI recommends. Evidence supports. Humans decide.**
+'@ | Set-Content -Path README.md -Encoding UTF8
