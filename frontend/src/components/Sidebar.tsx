@@ -1,5 +1,5 @@
-
 import { useEffect, useState } from "react";
+
 import {
   Activity,
   LayoutDashboard,
@@ -8,6 +8,7 @@ import {
   BrainCircuit,
   Clock3,
   Network,
+  ShieldCheck,
 } from "lucide-react";
 
 import type { Page } from "../App";
@@ -19,11 +20,41 @@ interface SidebarProps {
 }
 
 const navigation = [
-  { label: "Overview", icon: LayoutDashboard, target: "overview" },
-  { label: "Network Hubs", icon: Map, target: "network-hubs" },
-  { label: "Telemetry", icon: Activity, target: "telemetry" },  { label: "Incidents", icon: AlertTriangle, target: "incidents-page" },
-  { label: "Investigations", icon: BrainCircuit, target: "investigations-page" },
-  { label: "Event Timeline", icon: Clock3, target: "event-timeline" },
+  {
+    label: "Overview",
+    icon: LayoutDashboard,
+    target: "overview",
+  },
+  {
+    label: "Network Hubs",
+    icon: Map,
+    target: "network-hubs",
+  },
+  {
+    label: "Telemetry",
+    icon: Activity,
+    target: "telemetry",
+  },
+  {
+    label: "Incidents",
+    icon: AlertTriangle,
+    target: "incidents-page",
+  },
+  {
+    label: "Investigations",
+    icon: BrainCircuit,
+    target: "investigations-page",
+  },
+  {
+    label: "Approval Center",
+    icon: ShieldCheck,
+    target: "approval-center-page",
+  },
+  {
+    label: "Event Timeline",
+    icon: Clock3,
+    target: "event-timeline",
+  },
 ];
 
 function Sidebar({
@@ -32,7 +63,9 @@ function Sidebar({
   disabled = false,
 }: SidebarProps) {
   const [active, setActive] = useState("Overview");
-  const [pendingTarget, setPendingTarget] = useState("overview");
+
+  const [pendingTarget, setPendingTarget] =
+    useState("overview");
 
   useEffect(() => {
     const target =
@@ -40,31 +73,54 @@ function Sidebar({
         ? "incidents-page"
         : currentPage === "investigations"
           ? "investigations-page"
-          : pendingTarget;
+          : currentPage === "approvals"
+            ? "approval-center-page"
+            : pendingTarget;
 
-    document
-      .getElementById(target)
-      ?.scrollIntoView({ block: "start" });
+    const element = document.getElementById(target);
+
+    if (element) {
+      element.scrollIntoView({ block: "start" });
+    } else if (currentPage !== "overview") {
+      window.scrollTo(0, 0);
+    }
   }, [currentPage, pendingTarget]);
 
-  function handleNavigation(label: string, target: string) {
-  if (disabled) return;
+  function handleNavigation(
+    label: string,
+    target: string
+  ) {
+    if (disabled) return;
 
-  setActive(label);
+    setActive(label);
 
     if (label === "Incidents") {
       onNavigate("incidents");
+
       document
         .getElementById(target)
         ?.scrollIntoView({ block: "start" });
+
       return;
     }
 
     if (label === "Investigations") {
       onNavigate("investigations");
+
       document
         .getElementById(target)
         ?.scrollIntoView({ block: "start" });
+
+      return;
+    }
+
+    if (label === "Approval Center") {
+      onNavigate("approvals");
+
+      document
+        .getElementById(target)
+        ?.scrollIntoView({ block: "start" });
+
       return;
     }
 
@@ -84,7 +140,9 @@ function Sidebar({
       ? "Incidents"
       : currentPage === "investigations"
         ? "Investigations"
-        : active;
+        : currentPage === "approvals"
+          ? "Approval Center"
+          : active;
 
   return (
     <aside className="sidebar">
@@ -99,7 +157,9 @@ function Sidebar({
         </div>
       </div>
 
-      <div className="nav-section">WORKSPACE</div>
+      <div className="nav-section">
+        WORKSPACE
+      </div>
 
       <nav
         className="navigation"
@@ -112,10 +172,14 @@ function Sidebar({
             className={`nav-item ${
               activeLabel === label ? "active" : ""
             }`}
-            onClick={() => handleNavigation(label, target)}
+            onClick={() =>
+              handleNavigation(label, target)
+            }
             disabled={disabled}
             aria-current={
-              activeLabel === label ? "location" : undefined
+              activeLabel === label
+                ? "location"
+                : undefined
             }
           >
             <Icon size={19} />

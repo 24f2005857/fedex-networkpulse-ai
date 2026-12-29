@@ -1,5 +1,4 @@
-﻿
-import {
+﻿import {
   lazy,
   Suspense,
   useEffect,
@@ -26,11 +25,16 @@ const Investigations = lazy(
 const InvestigationGraph = lazy(
   () => import("./components/InvestigationGraph")
 );
+const ApprovalCenter = lazy(
+  () => import("./pages/ApprovalCenter")
+);
+
 
 export type Page =
   | "overview"
   | "incidents"
-  | "investigations";
+  | "investigations"
+  | "approvals";
 
 const LAST_INVESTIGATION_KEY =
   "networkpulse_last_investigation_id";
@@ -64,10 +68,11 @@ function removeStorage(key: string) {
 function getInitialPage(): Page {
   const savedPage = readStorage(LAST_PAGE_KEY);
 
-  if (
+    if (
     savedPage === "overview" ||
     savedPage === "incidents" ||
-    savedPage === "investigations"
+    savedPage === "investigations" ||
+    savedPage === "approvals"
   ) {
     return savedPage;
   }
@@ -413,6 +418,11 @@ function App() {
                 </>
               )}
             </>
+          )}
+          {page === "approvals" && (
+            <ApprovalCenter
+              onBusyChange={handleBusyChange}
+            />
           )}
         </Suspense>
       </main>

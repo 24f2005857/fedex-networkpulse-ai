@@ -10,6 +10,7 @@ import {
   RefreshCw,
   BrainCircuit,
   LoaderCircle,
+  
 } from "lucide-react";
 
 import IncidentCard from "../components/IncidentCard";
@@ -19,6 +20,7 @@ import {
   getIncidents,
   runInvestigation,
   runAIInvestigation,
+  resolveIncident,
   type Incident,
   type InvestigationResponse,
 } from "../services/api";
@@ -66,12 +68,15 @@ function Incidents({
     useState("");
   const [lastInvestigationMode, setLastInvestigationMode] =
   useState<InvestigationMode | null>(null);
-
+  const [resolving, setResolving] = useState(false);
+  const [resolutionError, setResolutionError] = useState("");
+  const [resolutionMessage, setResolutionMessage] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const requestPending = useRef(false);
   const mounted = useRef(false);
 
   const investigating = investigationMode !== null;
-
+  const busy = investigating || resolving;
   useEffect(() => {
     mounted.current = true;
 
@@ -137,6 +142,8 @@ function Incidents({
     setSelectedId(incidentId);
     setInvestigationError("");
     setLastInvestigationMode(null);
+    setResolutionError("");
+    setResolutionMessage("");
   }
 
 
@@ -149,8 +156,76 @@ function Incidents({
     setSelectedId(null);
     setInvestigationError("");
     setLastInvestigationMode(null);
+    setResolutionError("");
+    setResolutionMessage("");
+  }
+  async function handleResolveIncident() {
+  if (
+    !selectedIncident ||
+    selectedIncident.status === "resolved" ||
+    requestPending.current ||
+    loading ||
+    error
+  ) {
+    return;
   }
 
+  const incidentId = selectedIncident.id;
+
+  const confirmed = window.confirm(
+    `Mark incident #${incidentId} as resolved?\n\n` +
+    "This records a human status decision only. " +
+    "It does not execute remediation or verify " +
+    "that an operational issue has been fixed."
+  );
+
+  if (!confirmed) return;
+
+  requestPending.current = true;
+  onBusyChange(true);
+
+  setResolving(true);
+  setResolutionError("");
+  setResolutionMessage("");
+
+  try {
+    const result = await resolveIncident(incidentId);
+
+    if (mounted.current) {
+      setIncidents((previous) =>
+        previous.map((incident) =>
+          incident.id === incidentId
+            ? {
+                ...incident,
+                status: result.status,
+                updated_at: result.resolved_at,
+              }
+            : incident
+        )
+      );
+
+      setResolutionMessage(
+        `Incident #${incidentId} marked as resolved. ` +
+        "No remediation was executed."
+      );
+    }
+  } catch (err: unknown) {
+    if (mounted.current) {
+      setResolutionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to record incident resolution."
+      );
+    }
+  } finally {
+    requestPending.current = false;
+    onBusyChange(false);
+
+      if (mounted.current) {
+        setResolving(false);
+      }
+    }
+  }
 
   // Execute investigation
 
@@ -225,7 +300,13 @@ function Incidents({
       severity === "all" ||
       incident.severity.toLowerCase() === severity;
 
-    return matchesSearch && matchesSeverity;
+    const matchesStatus =
+      statusFilter === "all" ||
+      incident.status.toLowerCase() === statusFilter;
+
+    return matchesSearch &&
+      matchesSeverity &&
+      matchesStatus;
   });
 
   const criticalCount = incidents.filter(
@@ -307,7 +388,6 @@ function Incidents({
             }
           />
         </div>
-
         <select
           className="severity-filter"
           aria-label="Filter incidents by severity"
@@ -324,12 +404,24 @@ function Incidents({
             </option>
           ))}
         </select>
+        <select
+          className="severity-filter"
+          aria-label="Filter incidents by status"
+          value={statusFilter}
+          onChange={(event) =>
+            setStatusFilter(event.target.value)
+          }
+        >
+          <option value="all">All Statuses</option>
+          <option value="open">Open</option>
+          <option value="resolved">Resolved</option>
+        </select>
 
         <button
           type="button"
           className="incident-view-button"
           onClick={refreshIncidents}
-          disabled={loading || investigating}
+          disabled={loading || busy}
         >
           <RefreshCw size={16} />
           {loading ? "Refreshing..." : "Refresh"}
@@ -384,7 +476,7 @@ function Incidents({
                     type="button"
                     className="incident-view-button"
                     onClick={() => openIncident(incident.id)}
-                    disabled={investigating}
+                    disabled={busy}
                   >
                     View Details
                     <ArrowRight size={16} />
@@ -401,7 +493,7 @@ function Incidents({
         <section
           className="incident-detail-panel"
           aria-labelledby="incident-detail-title"
-          aria-busy={investigating}
+          aria-busy={busy}
         >
           <div className="incident-detail-header">
             <h2 id="incident-detail-title">
@@ -412,7 +504,7 @@ function Incidents({
               type="button"
               aria-label="Close incident details"
               onClick={closeIncident}
-              disabled={investigating}
+              disabled={busy}
             >
               <X size={20} />
             </button>
@@ -439,7 +531,43 @@ function Incidents({
           <p>{selectedIncident.summary}</p>
 
           <p>Data source: Local synthetic backend</p>
+          <div className="investigation-actions">
+            <h3>Incident Lifecycle</h3>
 
+            <p>
+              Record a human decision about the incident status.
+              Resolution does not execute operational remediation.
+            </p>
+
+            <button
+              type="button"
+              className="incident-view-button"
+              disabled={
+                busy ||
+                selectedIncident.status === "resolved"
+              }
+              onClick={handleResolveIncident}
+            >
+              {resolving
+                ? "Recording resolution..."
+                : selectedIncident.status === "resolved"
+                  ? "Already Resolved"
+                  : "Mark as Resolved"}
+            </button>
+
+            {resolutionMessage && (
+              <p role="status">
+                {resolutionMessage}
+              </p>
+            )}
+
+            {resolutionError && (
+              <div className="investigation-error" role="alert">
+                <AlertTriangle size={18} />
+                <p>{resolutionError}</p>
+              </div>
+            )}
+          </div>
           {/* Investigation actions */}
           <div className="investigation-actions">
             <h3>Investigation Actions</h3>
@@ -452,7 +580,7 @@ function Incidents({
             <button
               type="button"
               className="investigation-button standard"
-              disabled={investigating}
+              disabled={busy}
               onClick={() => handleInvestigation("standard")}
             >
               {investigationMode === "standard" ? (
@@ -472,7 +600,7 @@ function Incidents({
             <button
               type="button"
               className="investigation-button ai"
-              disabled={investigating}
+              disabled={busy}
               onClick={() => handleInvestigation("ai")}
             >
               {investigationMode === "ai" ? (
@@ -487,7 +615,7 @@ function Incidents({
             </button>
 
             <p className="investigation-note">
-              AI investigation requires the Ollama service.
+              The hybrid investigation uses deterministic findings and may include a supplementary Ollama explanation.
             </p>
 
 

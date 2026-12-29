@@ -71,6 +71,11 @@ export interface InvestigationResponse {
   created_at: string;
   evidence: EvidenceResponse[];
   hypotheses: HypothesisResponse[];
+  llm_explanation?: string | null;
+  diagnosis_source?: string;
+  llm_status?: string;
+  llm_model?: string | null;
+  audit_trail?: InvestigationAuditRecord[];
 }
 
 export type InvestigationGraphNodeType =
@@ -237,8 +242,41 @@ function parseInvestigation(
     !Array.isArray(report.hypotheses)
   ) {
     throw new Error("Incomplete or invalid investigation report.");
-  }
+    }if (
+  (report.llm_explanation != null &&
+    typeof report.llm_explanation !== "string") ||
+  (report.diagnosis_source !== undefined &&
+    typeof report.diagnosis_source !== "string") ||
+  (report.llm_status !== undefined &&
+    typeof report.llm_status !== "string") ||
+  (report.llm_model != null &&
+    typeof report.llm_model !== "string")
+) {
+  throw new Error(
+    "Invalid hybrid investigation response."
+  );
+}
 
+  if (report.audit_trail !== undefined) {
+    if (
+      !Array.isArray(report.audit_trail) ||
+      !report.audit_trail.every(
+        (item) =>
+          item &&
+          typeof item.id === "number" &&
+          item.investigation_id === report.id &&
+          typeof item.event_type === "string" &&
+          typeof item.created_at === "string" &&
+          item.details !== null &&
+          typeof item.details === "object" &&
+          !Array.isArray(item.details)
+      )
+    ) {
+      throw new Error(
+        "Invalid investigation audit records."
+      );
+    }
+  }
   return report;
 }
 
@@ -343,4 +381,181 @@ export async function getInvestigationGraph(
   );
 
   return parseInvestigationGraph(data);
+}
+// Level 2 — Anomaly history
+
+export interface AnomalyEvent {
+  id: number;
+  hub_id: number;
+  hub_code: string;
+  telemetry_event_id: number | null;
+  incident_id: number | null;
+  event_type: string;
+  category: string | null;
+  category_label: string | null;
+  severity: string | null;
+  breached_metrics: unknown[];
+  metric_values: Record<string, unknown>;
+  summary: string;
+  created_at: string;
+}
+
+export interface AnomalyFilters {
+  hub_id?: number;
+  incident_id?: number;
+  event_type?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function getAnomalyEvents(
+  filters: AnomalyFilters = {},
+  signal?: AbortSignal
+): Promise<AnomalyEvent[]> {
+  const params = new URLSearchParams();
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") {
+      params.set(key, String(value));
+    }
+  });
+
+  const query = params.toString();
+
+  const data = await apiRequest(
+    `/api/anomaly-events${query ? `?${query}` : ""}`,
+    { signal }
+  );
+
+  if (!Array.isArray(data)) {
+    throw new Error("Invalid anomaly history response.");
+  }
+
+  for (const item of data) {
+    if (
+      !item ||
+      typeof item.id !== "number" ||
+      typeof item.hub_id !== "number" ||
+      typeof item.hub_code !== "string" ||
+      typeof item.event_type !== "string" ||
+      typeof item.summary !== "string" ||
+      typeof item.created_at !== "string" ||
+      !Array.isArray(item.breached_metrics) ||
+      !item.metric_values ||
+      typeof item.metric_values !== "object" ||
+      Array.isArray(item.metric_values)
+    ) {
+      throw new Error("Invalid anomaly history record.");
+    }
+  }
+
+  return data as AnomalyEvent[];
+}
+
+// Level 2 — Manual incident resolution
+
+export interface IncidentResolutionResponse {
+  incident_id: number;
+  status: "resolved";
+  resolved_at: string;
+  history_event_id: number;
+  message: string;
+}
+
+export async function resolveIncident(
+  incidentId: number
+): Promise<IncidentResolutionResponse> {
+  const data = await apiRequest(
+    `/api/incidents/${incidentId}/resolve`,
+    { method: "POST" }
+  );
+
+  const result = data as IncidentResolutionResponse;
+
+  if (
+    !result ||
+    result.incident_id !== incidentId ||
+    result.status !== "resolved" ||
+    typeof result.resolved_at !== "string" ||
+    typeof result.history_event_id !== "number" ||
+    typeof result.message !== "string"
+  ) {
+    throw new Error("Invalid incident resolution response.");
+  }
+
+  return result;
+}
+
+// Level 2 — Synthetic telemetry ingestion
+
+export interface TelemetryReading {
+  scan_success_rate: number;
+  processing_rate: number;
+  backlog: number;
+}
+
+export interface TelemetryIngestionResponse {
+  event: TelemetryEvent;
+  anomaly_detected: boolean;
+  incident_created: boolean;
+  incident_id: number | null;
+  message: string;
+}
+
+export async function ingestTelemetry(
+  hubId: number,
+  reading: TelemetryReading
+): Promise<TelemetryIngestionResponse> {
+  if (
+    !Number.isInteger(hubId) ||
+    hubId <= 0 ||
+    !Number.isFinite(reading.scan_success_rate) ||
+    reading.scan_success_rate < 0 ||
+    reading.scan_success_rate > 100 ||
+    !Number.isFinite(reading.processing_rate) ||
+    reading.processing_rate < 0 ||
+    !Number.isInteger(reading.backlog) ||
+    reading.backlog < 0
+  ) {
+    throw new Error("Invalid telemetry values.");
+  }
+
+  const data = await apiRequest(
+    `/api/hubs/${hubId}/telemetry`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(reading),
+    }
+  );
+
+  const result = data as TelemetryIngestionResponse;
+
+  if (
+    !result ||
+    !result.event ||
+    result.event.hub_id !== hubId ||
+    typeof result.event.id !== "number" ||
+    typeof result.anomaly_detected !== "boolean" ||
+    typeof result.incident_created !== "boolean" ||
+    (result.incident_id !== null &&
+      typeof result.incident_id !== "number") ||
+    typeof result.message !== "string"
+  ) {
+    throw new Error("Invalid telemetry ingestion response.");
+  }
+
+  return result;
+}
+
+// Level 2 — Investigation audit record
+
+export interface InvestigationAuditRecord {
+  id: number;
+  investigation_id: number;
+  event_type: string;
+  details: Record<string, unknown>;
+  created_at: string;
 }
